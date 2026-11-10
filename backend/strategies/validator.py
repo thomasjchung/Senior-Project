@@ -1,5 +1,5 @@
 from indicators.definitions import VALID_INDICATORS, VALID_OPERATORS
-from backtest.setups import STOP_TYPES, TRIGGERS, validate_rules
+from backtest.setups import LEVEL_RULES, STOP_TYPES, TRIGGERS, validate_rules
 from scanner.criteria import validate_criteria
 
 
@@ -41,8 +41,8 @@ def validate_strategy(config: dict) -> list[str]:
     stop_type = config.get("stop_type") or "percent"
     if stop_type not in STOP_TYPES:
         errors.append(f"stop_type must be one of {sorted(STOP_TYPES)}")
-    if stop_type == "pullback_low" and not any(isinstance(r, dict) and r.get("type") == "pullback" for r in rules):
-        errors.append("a pullback-low stop needs a pullback rule")
+    if stop_type == "pullback_low" and not any(isinstance(r, dict) and r.get("type") in LEVEL_RULES for r in rules):
+        errors.append("a setup-low stop needs a pullback, opening range, fair value gap or liquidity sweep rule")
     rr = config.get("reward_risk")
     if rr is not None and float(rr) <= 0:
         errors.append("reward_risk must be positive")

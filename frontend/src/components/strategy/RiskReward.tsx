@@ -1,4 +1,4 @@
-import { ENTRY_TRIGGERS, STOP_TYPES, type EntryTrigger, type StopType, type StrategyConfig } from "../../types/strategy";
+import { ENTRY_TRIGGERS, LEVEL_RULES, STOP_TYPES, type EntryTrigger, type StopType, type StrategyConfig } from "../../types/strategy";
 
 interface Props {
   config: StrategyConfig;
@@ -11,7 +11,7 @@ export default function RiskReward({ config, onChange }: Props) {
   const set = (patch: Partial<StrategyConfig>) => onChange({ ...config, ...patch });
   const trigger = config.entry_trigger ?? "close";
   const stopType = config.stop_type ?? "percent";
-  const hasPullback = (config.entry_rules ?? []).some((r) => r.type === "pullback");
+  const hasLevel = (config.entry_rules ?? []).some((r) => LEVEL_RULES.includes(r.type));
   const hasStop = stopType !== "percent" || config.stop_loss_pct != null;
   const target: TargetMode = config.reward_risk != null ? "rr" : config.take_profit_pct != null ? "pct" : "none";
 
@@ -48,8 +48,8 @@ export default function RiskReward({ config, onChange }: Props) {
             />
           )}
         </div>
-        {stopType === "pullback_low" && !hasPullback && (
-          <Help error>Add a "Pullback holds the move" rule, or pick another stop.</Help>
+        {stopType === "pullback_low" && !hasLevel && (
+          <Help error>Add a pullback, opening range, fair value gap or liquidity sweep rule, or pick another stop.</Help>
         )}
         {stopType !== "percent" && (
           <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "12px" }}>

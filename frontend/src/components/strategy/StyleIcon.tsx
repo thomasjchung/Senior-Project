@@ -71,6 +71,42 @@ const ICONS: Record<string, React.ReactNode> = {
       <polyline points="4,14 14,17 24,15 34,10 44,6 60,4" fill="none" stroke={LINE} strokeWidth={1.5} />
     </>
   ),
+  connors_rsi2: (
+    <>
+      <polyline points="4,10 14,8 22,12 30,9 38,16 44,22 50,14 60,8" fill="none" stroke={LINE} strokeWidth={1.5} />
+      <line x1={4} x2={60} y1={28} y2={28} stroke={MUTED} strokeDasharray="2 2" />
+      <polyline points="4,22 14,20 22,24 30,21 38,30 44,33 50,22 60,18" fill="none" stroke={UP} strokeWidth={1} />
+      <circle cx={44} cy={22} r={2} fill={UP} />
+    </>
+  ),
+  aziz_orb: (
+    <>
+      <rect x={4} y={14} width={12} height={12} fill="none" stroke={MUTED} strokeDasharray="2 2" />
+      <Candle x={10} o={24} c={17} h={15} l={25} />
+      <line x1={16} x2={60} y1={14} y2={14} stroke={MUTED} strokeDasharray="2 2" />
+      <Candle x={24} o={18} c={22} h={16} l={24} />
+      <Candle x={32} o={21} c={15} h={14} l={22} />
+      <Candle x={40} o={15} c={9} h={8} l={16} />
+      <Candle x={50} o={9} c={4} h={2} l={10} />
+    </>
+  ),
+  ict_silver_bullet: (
+    <>
+      <rect x={18} y={13} width={40} height={6} fill={UP} opacity={0.25} />
+      <Candle x={14} o={28} c={21} h={19} l={30} />
+      <Candle x={22} o={21} c={8} h={6} l={22} />
+      <Candle x={30} o={9} c={6} h={4} l={13} />
+      <Candle x={40} o={7} c={14} h={6} l={16} />
+      <Candle x={50} o={15} c={5} h={3} l={17} />
+    </>
+  ),
+  tjr_sweep: (
+    <>
+      <line x1={4} x2={40} y1={24} y2={24} stroke={MUTED} strokeDasharray="2 2" />
+      <polyline points="4,18 12,24 20,14 28,22 34,32 40,20 46,12 52,16 60,4" fill="none" stroke={LINE} strokeWidth={1.5} />
+      <circle cx={34} cy={32} r={2} fill={DOWN} />
+    </>
+  ),
   custom: (
     <>
       <line x1={32} x2={32} y1={8} y2={28} stroke={MUTED} strokeWidth={2} />
@@ -82,7 +118,7 @@ const ICONS: Record<string, React.ReactNode> = {
 export default function StyleIcon({ id }: { id: string }) {
   return (
     <svg viewBox="0 0 64 36" width={64} height={36} aria-hidden>
-      {ICONS[id] ?? ICONS.custom}
+      {ICONS[id === "aziz_orb_study" ? "aziz_orb" : id] ?? ICONS.custom}
     </svg>
   );
 }

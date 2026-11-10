@@ -44,14 +44,34 @@ RULE_PARAMS = {
     "line_bounce": {"line": ("EMA", None, None), "length": (20, 1, 500), "tolerance_pct": (0.5, 0, 50)},
     # Dips to the lowest low of the previous N candles and closes green
     "support_bounce": {"lookback": (50, 5, 500), "tolerance_pct": (1.0, 0, 50)},
+    # Opening range (first N minutes after 9:30 ET). "breakout": the day's first close
+    # above the range high. "first_candle": the range closed green (Zarattini & Aziz).
+    "opening_range": {"minutes": (5, 1, 120), "entry": ("breakout", None, None), "stop_at": ("low", None, None)},
+    # Bullish fair value gap (ICT): a candle's low is above the high two candles back.
+    # Passes on the first later candle that dips into the gap without closing below it.
+    "fair_value_gap": {"lookback": (20, 2, 500), "min_gap_pct": (0.05, 0, 50), "stop_below": ("first_candle", None, None)},
+    # Sell-side liquidity sweep (a new low under the level), then a close above the
+    # high before the sweep (change of character). Passes until `window` candles after the sweep.
+    "liquidity_sweep": {"level": ("swing_low", None, None), "swing": (10, 2, 200), "window": (20, 2, 500)},
+    # Only candles starting between these New York times, as HHMM
+    "time_window": {"start": (930, 0, 2359), "end": (1100, 0, 2359)},
 }
 CHOICES = {
     "line": {"VWAP", "EMA", "SMA"},
     "use": {"close", "low"},
     "pattern": {"bullish_engulfing", "hammer", "three_green"},
+    "entry": {"breakout", "first_candle"},
+    "stop_at": {"low", "mid"},
+    "stop_below": {"first_candle", "gap"},
+    "level": {"swing_low", "prev_day_low"},
 }
+HHMM = {"start", "end"}
+# Rules that supply a stop level (the "setup low" stop); with several, the last one is used
+LEVEL_RULES = {"pullback", "opening_range", "fair_value_gap", "liquidity_sweep"}
 TRIGGERS = {"close", "break_high", "confirmed_break"}
+# "pullback_low" is the setup low from any LEVEL_RULES rule (named before the others existed)
 STOP_TYPES = {"percent", "pullback_low", "signal_low"}
+ET = "America/New_York"
 
 
 def rule_params(rule) -> dict:
@@ -75,6 +95,8 @@ def validate_rules(rules: list) -> list[str]:
                     errors.append(f"rule[{i}] {k} must be one of {sorted(CHOICES[k])}")
             elif not isinstance(v, (int, float)) or not spec[1] <= v <= spec[2]:
                 errors.append(f"rule[{i}] {k} must be a number from {spec[1]} to {spec[2]}")
+            elif k in HHMM and (v != int(v) or v % 100 >= 60):
+                errors.append(f"rule[{i}] {k} must be a time as HHMM, e.g. 930")
     return errors
 
 
@@ -116,8 +138,87 @@ def _pullback(df: pd.DataFrame, p: dict) -> tuple[np.ndarray, np.ndarray]:
     return ok, pull_low
 
 
+def _et(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """(New York date, minutes since midnight) of each candle's start."""
+    t = pd.to_datetime(df["ts"], unit="s", utc=True).dt.tz_convert(ET)
+    return t.dt.strftime("%Y-%m-%d").to_numpy(), (t.dt.hour * 60 + t.dt.minute).to_numpy()
+
+
+def _is_intraday(df: pd.DataFrame) -> bool:
+    gaps = np.diff(df["ts"].to_numpy())
+    return len(gaps) > 0 and np.median(gaps) < 12 * 3600
+
+
+def _opening_range(df: pd.DataFrame, p: dict) -> tuple[pd.Series, np.ndarray]:
+    day, mins = _et(df)
+    start = 9 * 60 + 30
+    end = start + int(p["minutes"])
+    in_range = pd.Series((mins >= start) & (mins < end), index=df.index)
+    by_day = lambda s: s.groupby(day)
+    hi = by_day(df["high"].where(in_range)).transform("max")
+    lo = by_day(df["low"].where(in_range)).transform("min")
+    level = (lo if p["stop_at"] == "low" else (hi + lo) / 2).to_numpy(float)
+
+    if p["entry"] == "first_candle":
+        # Signal on the range's last candle when the range closed above where it opened
+        range_open = by_day(df["open"].where(in_range)).transform("first")
+        last = in_range & ~in_range.shift(-1, fill_value=False)
+        return last & (df["close"] > range_open), level
+
+    after = pd.Series((mins >= end) & (mins < 16 * 60), index=df.index)
+    cross = after & (df["close"] > hi) & ~(df["close"].shift(1) > hi)
+    first = cross & (by_day(cross.astype(int)).cumsum() == 1)  # one breakout a day
+    return first, level
+
+
+def _fair_value_gap(df: pd.DataFrame, p: dict) -> tuple[np.ndarray, np.ndarray]:
+    hi, lo, c = (df[k].to_numpy(float) for k in ("high", "low", "close"))
+    day = _et(df)[0] if _is_intraday(df) else None  # intraday gaps don't span the overnight gap
+    L, min_gap, n = int(p["lookback"]), p["min_gap_pct"], len(hi)
+    ok, level = np.zeros(n, bool), np.full(n, np.nan)
+    born, top, bottom, stop = -1, np.nan, np.nan, np.nan
+    for i in range(2, n):
+        if born >= 0:
+            if i - born > L or c[i] < bottom or (day is not None and day[i] != day[born]):
+                born = -1  # expired, or closed through the gap
+            elif lo[i] <= top:
+                ok[i], level[i] = True, stop
+                born = -1  # only the first dip into a gap
+        if lo[i] > hi[i - 2] and (lo[i] - hi[i - 2]) / c[i] * 100 >= min_gap and (day is None or day[i] == day[i - 2]):
+            born, top, bottom = i, lo[i], hi[i - 2]
+            stop = lo[i - 2] if p["stop_below"] == "first_candle" else bottom
+    return ok, level
+
+
+def _liquidity_sweep(df: pd.DataFrame, p: dict) -> tuple[np.ndarray, np.ndarray]:
+    h, l = df["high"], df["low"]
+    swing, W = int(p["swing"]), int(p["window"])
+    if p["level"] == "prev_day_low":
+        day = _et(df)[0]
+        daily = l.groupby(day).min()
+        level = pd.Series(day).map(daily.shift(1)).to_numpy(float)
+    else:
+        level = l.shift(1).rolling(swing).min().to_numpy(float)
+    structure = h.shift(1).rolling(swing).max().to_numpy(float)  # high before the sweep
+    hi, lo, c = h.to_numpy(float), l.to_numpy(float), df["close"].to_numpy(float)
+
+    n = len(c)
+    ok, stop = np.zeros(n, bool), np.full(n, np.nan)
+    swept, sweep_low, target, shifted = -1, np.nan, np.nan, False
+    for i in range(n):
+        if swept >= 0 and i - swept > W:
+            swept = -1
+        if lo[i] < level[i] and (swept < 0 or lo[i] < sweep_low):
+            swept, sweep_low, target, shifted = i, lo[i], structure[i], False
+        if swept >= 0:
+            shifted = shifted or c[i] > target
+            if shifted:
+                ok[i], stop[i] = True, sweep_low
+    return ok, stop
+
+
 def _rule_mask(df: pd.DataFrame, rule) -> tuple[pd.Series, np.ndarray | None]:
-    """(passes per candle, pullback low or None)."""
+    """(passes per candle, stop level from the setup or None)."""
     p = rule_params(rule)
     o, h, l, c, v = df["open"], df["high"], df["low"], df["close"], df["volume"]
     green, red = c > o, c < o
@@ -169,6 +270,23 @@ def _rule_mask(df: pd.DataFrame, rule) -> tuple[pd.Series, np.ndarray | None]:
         tol = p["tolerance_pct"] / 100
         return (l <= support * (1 + tol)) & (l >= support * (1 - tol)) & green, None
 
+    if rule.type == "opening_range":
+        ok, level = _opening_range(df, p)
+        return ok, level
+
+    if rule.type == "fair_value_gap":
+        ok, level = _fair_value_gap(df, p)
+        return pd.Series(ok, index=df.index), level
+
+    if rule.type == "liquidity_sweep":
+        ok, level = _liquidity_sweep(df, p)
+        return pd.Series(ok, index=df.index), level
+
+    if rule.type == "time_window":
+        mins = _et(df)[1]
+        hhmm = lambda v: int(v) // 100 * 60 + int(v) % 100
+        return pd.Series((mins >= hhmm(p["start"])) & (mins < hhmm(p["end"])), index=df.index), None
+
     raise ValueError(f"unknown rule type {rule.type}")
 
 
@@ -183,20 +301,20 @@ def add_entry_columns(df: pd.DataFrame, strategy, gate: pd.Series | None = None)
     else:
         signal = pd.Series(True, index=df.index)
 
-    pull_low = None
+    setup_low = None
     for rule in strategy.entry_rules:
         ok, low = _rule_mask(df, rule)
         signal &= ok.fillna(False).astype(bool)
         if low is not None:
-            pull_low = low
+            setup_low = low
 
     if strategy.entry_trigger == "confirmed_break":
         signal &= df["close"] > df["high"].shift(1)
     if gate is not None:
         signal &= gate
 
-    if strategy.stop_type == "pullback_low" and pull_low is not None:
-        stop = pd.Series(pull_low, index=df.index)
+    if strategy.stop_type == "pullback_low" and setup_low is not None:
+        stop = pd.Series(setup_low, index=df.index)
     elif strategy.stop_type == "signal_low":
         stop = df["low"]
     else:

@@ -1,5 +1,5 @@
 import { makeRule } from "./rules";
-import { SCAN_PRESETS } from "./scanner";
+import { makeBlankCriteria, SCAN_PRESETS } from "./scanner";
 import { makeBlankStrategy, type Condition, type StrategyConfig } from "./strategy";
 
 // Starting points for a strategy. Each fills in rules the user can then adjust.
@@ -37,6 +37,90 @@ export const STRATEGY_STYLES: StrategyStyle[] = [
         makeRule("no_topping_tail"),
       ],
       entry_trigger: "confirmed_break",
+      stop_type: "pullback_low",
+      reward_risk: 2,
+      exit_end_of_day: true,
+    }),
+  },
+  {
+    id: "connors_rsi2",
+    name: "RSI(2) mean reversion (Larry Connors)",
+    description: "In a long-term uptrend, buy a sharp short-term dip and sell on the first bounce.",
+    hint:
+      "From Connors & Alvarez, Short Term Trading Strategies That Work. Daily candles on an index ETF like SPY; the 200-day average needs about a year of data before signals start. No stop, as in the book.",
+    build: () => ({
+      ...base("RSI(2) mean reversion", "connors_rsi2"),
+      position_size_pct: 100,
+      entry_conditions: [
+        { indicator: "SMA", params: { length: 200 }, operator: "price_above_indicator", value: null },
+        { indicator: "RSI", params: { length: 2 }, operator: "<", value: 10 },
+      ],
+      exit_conditions: [{ indicator: "SMA", params: { length: 5 }, operator: "price_above_indicator", value: null }],
+    }),
+  },
+  {
+    id: "aziz_orb",
+    name: "Opening range breakout (Andrew Aziz)",
+    description: "Stocks in play that break above their first 5 minutes' high while above VWAP.",
+    hint:
+      "From How to Day Trade for a Living. 1Min or 5Min candles on scanner matches. Stop at the range low, target 2× the risk, flat by the close.",
+    build: () => ({
+      ...base("Opening range breakout", "aziz_orb"),
+      universe: { type: "scanner", criteria: { ...makeBlankCriteria(), min_price: 5, min_change_pct: 8, min_rvol: 2, min_volume: 1_000_000 }, regular_hours_only: true },
+      entry_rules: [
+        makeRule("time_window", { start: 935, end: 1130 }),
+        makeRule("holds_above", { line: "VWAP", bars: 1 }),
+        makeRule("opening_range", { minutes: 5, entry: "breakout" }),
+      ],
+      stop_type: "pullback_low",
+      reward_risk: 2,
+      exit_end_of_day: true,
+    }),
+  },
+  {
+    id: "aziz_orb_study",
+    name: "5-minute ORB on QQQ (Zarattini & Aziz study)",
+    description: "If the first 5-minute candle is green, buy at its close; stop at its low, target 10× the risk.",
+    hint:
+      "Replicates the long side of Zarattini & Aziz (2023), \"Can Day Trading Really Be Profitable?\". 5Min candles on QQQ; whatever is open at the close is sold.",
+    build: () => ({
+      ...base("5-minute ORB (study)", "aziz_orb_study"),
+      position_size_pct: 100,
+      entry_rules: [makeRule("opening_range", { minutes: 5, entry: "first_candle" })],
+      stop_type: "pullback_low",
+      reward_risk: 10,
+      exit_end_of_day: true,
+    }),
+  },
+  {
+    id: "ict_silver_bullet",
+    name: "Silver Bullet fair value gap (ICT)",
+    description: "Between 10 and 11 a.m. ET, buy the first dip back into a bullish fair value gap.",
+    hint:
+      "The Inner Circle Trader's Silver Bullet window. 1Min or 5Min candles on SPY or QQQ. Stop under the gap's first candle, target 2× the risk, flat by the close.",
+    build: () => ({
+      ...base("Silver Bullet", "ict_silver_bullet"),
+      position_size_pct: 100,
+      entry_rules: [makeRule("time_window", { start: 1000, end: 1100 }), makeRule("fair_value_gap")],
+      stop_type: "pullback_low",
+      reward_risk: 2,
+      exit_end_of_day: true,
+    }),
+  },
+  {
+    id: "tjr_sweep",
+    name: "Liquidity sweep + fair value gap (TJR)",
+    description: "After a sweep of a recent low and a break of structure, buy the retest of a fair value gap.",
+    hint:
+      "TJR's model, simplified to one timeframe. 1Min or 5Min candles on SPY or QQQ during the New York morning. Stop at the sweep low, target 2× the risk, flat by the close.",
+    build: () => ({
+      ...base("Sweep + fair value gap", "tjr_sweep"),
+      position_size_pct: 100,
+      entry_rules: [
+        makeRule("time_window", { start: 930, end: 1130 }),
+        makeRule("fair_value_gap"),
+        makeRule("liquidity_sweep", { swing: 12, window: 30 }), // last, so the sweep low is the stop
+      ],
       stop_type: "pullback_low",
       reward_risk: 2,
       exit_end_of_day: true,

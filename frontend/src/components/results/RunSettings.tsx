@@ -58,7 +58,7 @@ export default function RunSettings({ run, onLoad, onDelete, onSaveNotes }: Prop
   const stopText =
     stop === "percent"
       ? cfg.stop_loss_pct != null ? `${cfg.stop_loss_pct}% below entry` : "None"
-      : STOP_TYPES.find((s) => s.value === stop)?.label.replace(" (needs a pullback rule)", "");
+      : STOP_TYPES.find((s) => s.value === stop)?.label;
   const targetText =
     cfg.reward_risk != null ? `${cfg.reward_risk} : 1 reward to risk`
       : cfg.take_profit_pct != null ? `${cfg.take_profit_pct}% above entry` : "None";

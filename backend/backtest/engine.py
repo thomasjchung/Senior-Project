@@ -34,11 +34,15 @@ def run_backtest(strategy: StrategyConfig, bars: list[dict], initial_capital: fl
 
     df = add_entry_columns(df, strategy)
     df["exit_signal"] = conditions_mask(df, strategy.exit_conditions, strategy.logic)
-    # Last candle of each New York trading day, for strategies that are flat overnight
+    # Last regular-session candle of each New York day (before 16:00), for strategies
+    # that are flat overnight; after-hours candles can't open positions
     end_of_day = strategy.exit_end_of_day and timeframe != "1Day"
     if end_of_day:
-        day = pd.to_datetime(df["ts"], unit="s", utc=True).dt.tz_convert("America/New_York").dt.date
-        df["last_of_day"] = day != day.shift(-1)
+        et = pd.to_datetime(df["ts"], unit="s", utc=True).dt.tz_convert("America/New_York")
+        day = et.dt.date
+        before_close = et.dt.hour < 16
+        df["after_close"] = ~before_close
+        df["last_of_day"] = before_close & ~(before_close.shift(-1, fill_value=False) & (day == day.shift(-1)))
 
     book = Book(strategy, initial_capital)
     equity_curve = []
@@ -48,6 +52,7 @@ def run_backtest(strategy: StrategyConfig, bars: list[dict], initial_capital: fl
         row = rows[i]
         bar_ts = int(row["ts"])
         day_ends = end_of_day and row["last_of_day"]
+        closed = end_of_day and row["after_close"]
 
         equity_curve.append({"t": bar_ts, "equity": round(book.equity(row["close"]), 2)})
 
@@ -65,7 +70,7 @@ def run_backtest(strategy: StrategyConfig, bars: list[dict], initial_capital: fl
                 continue
 
         # Entry signal check
-        if book.position is None and row["enter"] and not day_ends:
+        if book.position is None and row["enter"] and not day_ends and not closed:
             book.enter(row, bar_ts)
 
     # Close any open position at end of data

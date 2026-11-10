@@ -32,7 +32,7 @@ class StrategyConfig:
     style: Optional[str] = None                      # template it was started from (display only)
     entry_rules: list[Rule] = field(default_factory=list)  # pattern rules, all must hold
     entry_trigger: str = "close"                     # "close" | "break_high" | "confirmed_break"
-    stop_type: str = "percent"                       # "percent" | "pullback_low" | "signal_low"
+    stop_type: str = "percent"                       # "percent" | "pullback_low" (setup low) | "signal_low"
     reward_risk: Optional[float] = None              # take profit at N× the risk; overrides take_profit_pct
     exit_end_of_day: bool = False                    # flat by each day's last candle (intraday)
     max_risk_pct: Optional[float] = None             # skip setups whose stop is further than this below entry

@@ -25,7 +25,11 @@ export type LogicKey = "AND" | "OR";
 // Pattern rules: long setups checked on completed candles (see types/rules.ts)
 export type RuleType =
   | "pullback" | "green_volume" | "holds_above" | "no_topping_tail"
-  | "breakout" | "volume_spike" | "candle_pattern" | "line_bounce" | "support_bounce";
+  | "breakout" | "volume_spike" | "candle_pattern" | "line_bounce" | "support_bounce"
+  | "opening_range" | "fair_value_gap" | "liquidity_sweep" | "time_window";
+
+// Rules that supply the "setup low" stop; with several, the last one is used
+export const LEVEL_RULES: RuleType[] = ["pullback", "opening_range", "fair_value_gap", "liquidity_sweep"];
 
 export interface PatternRule {
   type: RuleType;
@@ -34,6 +38,7 @@ export interface PatternRule {
 
 // When the trade is entered once the signal candle has all conditions and rules
 export type EntryTrigger = "close" | "break_high" | "confirmed_break";
+// "pullback_low" is the setup low from any of LEVEL_RULES (named before the others existed)
 export type StopType = "percent" | "pullback_low" | "signal_low";
 
 export const ENTRY_TRIGGERS: { value: EntryTrigger; label: string; help: string }[] = [
@@ -52,7 +57,7 @@ export const ENTRY_TRIGGERS: { value: EntryTrigger; label: string; help: string 
 
 export const STOP_TYPES: { value: StopType; label: string }[] = [
   { value: "percent", label: "Fixed % below entry" },
-  { value: "pullback_low", label: "Pullback low (needs a pullback rule)" },
+  { value: "pullback_low", label: "Setup low (pullback, range, gap or sweep low)" },
   { value: "signal_low", label: "Low of the signal candle" },
 ];
 
