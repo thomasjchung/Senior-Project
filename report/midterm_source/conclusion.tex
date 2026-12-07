@@ -1,0 +1,112 @@
+\section{Summary}
+
+This project asks whether popular technical trading strategies contain real predictive information
+when evaluated consistently, and whether machine learning can improve them without overfitting. In
+the first half of the semester I built the platform needed to answer these questions: an
+interactive charting and backtesting application, a library of composable pattern rules and
+strategy templates, a whole-market scanner with a point-in-time universe backtester, and a
+persistent record of every experiment. I then used it to study a widely promoted small-cap momentum
+strategy.
+
+Table~\ref{tab:rq-status} summarizes the status of each research question.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Question & Status at midterm \\
+\midrule
+RQ1: do strategies beat baselines? & Preliminary: no configuration tested so far shows a robust
+  edge; on SPY, all four templates trail buy-and-hold by a wide margin. Needs costs,
+  exposure-adjusted benchmarks and more history. \\
+RQ2: sensitivity to thresholds & Preliminary: implementation details change trade counts by two
+  orders of magnitude, and the ranking of variants changes between periods. To be studied
+  systematically. \\
+RQ3: supervised learning & Not started; design planned (below). \\
+RQ4: parameter optimization & Not started; design planned (below). \\
+RQ5: out-of-sample persistence & First evidence: the best development configuration did not
+  persist on held-out data (Table~\ref{tab:holdout}). \\
+\bottomrule
+\end{tabularx}
+\caption{Status of the research questions.}
+\label{tab:rq-status}
+\end{table}
+
+\section{Discussion}
+
+The most important result so far is methodological. A dozen variants of one strategy evaluated on
+three months of data were enough to produce a configuration with a profit factor of 1.27 that
+disappeared on the preceding seven months. Profitable configurations depended on two or three
+trades. Any claim the project makes later, about a baseline strategy or an optimized or
+machine-learning-enhanced one, therefore has to be judged on data that was not used to develop it,
+and with attention to how concentrated its profits are.
+
+A second lesson is that turning a verbal strategy into code requires many decisions the description
+does not specify: the candle interval, the precise meaning of ``confirmation'', whether pre-market
+trading counts, where the stop goes when a candle is very large. The platform makes these decisions
+explicit and adjustable, but they also enlarge the space of variants, and with it the risk of data
+snooping.
+
+\section{Challenges}
+
+\begin{itemize}
+  \item \textbf{Data access on a free plan.} Recent consolidated data is delayed by 15 minutes, live
+        volume is available only from the IEX exchange (a few percent of the market), and Alpaca's
+        market-movers list returns at most 50 stocks. Historical whole-market data had to be
+        downloaded and stored locally, which took about a minute per month of history.
+  \item \textbf{Corporate actions.} Reverse splits are frequent among small stocks and silently
+        corrupt price-based screens. The scanner stores unadjusted prices and corrects with split
+        ratios; the chart still uses split-adjusted data, so a past trade on a stock that later
+        reverse-split appears at a different price level on the chart than in the trade log.
+  \item \textbf{Point-in-time correctness.} Avoiding look-ahead required re-checking screening criteria
+        on every intraday bar and counting pre-market volume, because daily volume includes extended
+        hours. Float is only available as of today, which leaves some look-ahead and survivorship bias
+        in the float filter; delisted stocks with unknown float are excluded by default.
+  \item \textbf{Intrabar ambiguity.} With bar data, the order in which the high and low were reached is
+        unknown. The engine assumes the worst case for entries that fill during a bar.
+  \item \textbf{Fragile results.} Small samples and heavy-tailed trade outcomes make it easy to
+        over-interpret any single backtest.
+\end{itemize}
+
+\section{Plan for the Rest of the Semester}
+
+The plan follows the proposal's timeline, with one adjustment: before the machine-learning work can
+produce meaningful results, the backtester needs realistic costs, risk-based sizing and a
+walk-forward framework, so these are scheduled first.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Weeks & Planned work \\
+\midrule
+9--10 (Oct 23 -- Nov 5) &
+  Transaction costs and slippage (commissions plus a spread model scaled to price and volume);
+  risk-based position sizing; buy-and-hold and exposure-matched benchmarks in the results page;
+  walk-forward evaluation support; download additional years of history and set aside a
+  ``lockbox'' period that is not examined until the final evaluation. Begin building the
+  supervised dataset. \\
+11--12 (Nov 6 -- 19) &
+  \textbf{Supervised learning (RQ3).} One row per signal candle of a baseline strategy, with
+  candlestick, indicator, volume and scanner features and a label indicating whether the trade
+  reached its target before its stop (meta-labeling). Logistic regression and gradient-boosted
+  trees with purged, time-ordered cross-validation; evaluate both classification metrics and the
+  backtest of the filtered strategy. \\
+13--14 (Nov 20 -- Dec 3) &
+  \textbf{Parameter optimization (RQ4)} with random search and Bayesian optimization (Optuna),
+  each evaluated walk-forward. \textbf{Robustness (RQ5):} final comparison of baseline, optimized
+  and machine-learning-filtered strategies on the lockbox period, with a bootstrap test in the
+  spirit of White's Reality Check to account for the number of variants tried. \\
+15 (Dec 4 -- 10) & Final analysis and poster. \\
+16 (Dec 11 -- 17) & Final report and submission. \\
+\bottomrule
+\end{tabularx}
+\caption{Plan for the remainder of the semester.}
+\label{tab:plan}
+\end{table}
+
+The supervised learning work starts about one week later than in the proposal, because the cost and
+sizing changes affect the labels it will be trained on. The parameter optimization work will be
+built on the same walk-forward infrastructure, so the overall schedule is unchanged.

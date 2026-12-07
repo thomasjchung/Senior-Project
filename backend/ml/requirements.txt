@@ -1,0 +1,4 @@
+# On top of backend/requirements.txt
+scikit-learn>=1.2
+xgboost>=2.0
+optuna>=3.6

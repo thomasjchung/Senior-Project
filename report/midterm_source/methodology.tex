@@ -1,0 +1,226 @@
+This chapter describes the design of the \emph{Signal or Noise} platform. The guiding principle is
+that a backtest should only ever know what a trader could have known at the moment of each
+decision, and that every result should be reproducible from a stored description of the strategy.
+
+\section{System Architecture}
+
+The platform is a client--server web application (Figure~\ref{fig:architecture}). The backend is
+written in Python (Flask, pandas and NumPy) and exposes a JSON REST API. The frontend is a
+single-page application written in TypeScript with React, using the TradingView
+\texttt{lightweight-charts} library \cite{lightweightcharts} for charts, Zustand for client
+state and TanStack Query for server state. Market data comes from the Alpaca Markets data API
+\cite{alpaca}; float data comes from Yahoo Finance via the \texttt{yfinance} package. Two SQLite
+databases store a cache of chart data, saved strategies and saved backtest runs, and a separate
+whole-market database used by the scanner.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, align=center, minimum height=10mm, text width=27mm, font=\small},
+  store/.style={draw, align=center, minimum height=10mm, text width=33mm, font=\small, fill=gray!10},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+  % Frontend
+  \node[box] (chart) at (0,0) {Chart \&\\ drawing tools};
+  \node[box] (scan) at (3.4,0) {Scanner};
+  \node[box] (strat) at (6.8,0) {Strategy\\ builder};
+  \node[box] (res) at (10.2,0) {Results \&\\ run history};
+  \node[font=\small\bfseries, anchor=south west] at (-1.5,0.65) {Frontend (React / TypeScript)};
+  % API
+  \node[draw, rounded corners, minimum height=9mm, minimum width=129mm, font=\small] (api) at (5.1,-2) {REST API (Flask, JSON over HTTP)};
+  % Backend services
+  \node[box] (eng) at (0,-4) {Backtest engine\\ \& pattern rules};
+  \node[box] (ind) at (3.4,-4) {Indicator\\ engine};
+  \node[box] (univ) at (6.8,-4) {Point-in-time\\ universe};
+  \node[box] (scanb) at (10.2,-4) {Scanner \&\\ history sync};
+  \node[font=\small\bfseries, anchor=north west] at (-1.5,-4.7) {Backend (Python)};
+  % Storage and external services
+  \node[store] (db) at (1.9,-6.6) {database.db\\ \footnotesize bar cache, strategies, runs};
+  \node[store] (mdb) at (8.3,-6.6) {market.db\\ \footnotesize all-market bars, splits, floats};
+  \node[box, text width=33mm] (alp) at (5.1,-8.6) {Alpaca Markets API\\ \footnotesize SIP / IEX; Yahoo Finance};
+  % Arrows
+  \foreach \n in {chart,scan,strat,res} \draw[arr, <->] (\n.south) -- (\n.south |- api.north);
+  \foreach \n in {eng,ind,univ,scanb} \draw[arr] (\n.north |- api.south) -- (\n.north);
+  \draw[arr] (eng) -- (ind);
+  \draw[arr] (univ) -- (scanb);
+  \draw[arr, <->] (ind.south) -- (db.north -| ind.south);
+  \draw[arr, <->] (univ.south) -- (mdb.north -| univ.south);
+  \draw[arr] (alp.west) -| (db.south);
+  \draw[arr] (alp.east) -| (mdb.south);
+\end{tikzpicture}
+\caption{Architecture of the platform.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Market Data Layer}
+
+\paragraph{Chart data.} For a single symbol, bars are fetched from Alpaca (split-adjusted, IEX feed)
+and cached in SQLite together with the time ranges already requested, so that weekends, holidays and
+overnight gaps are not re-requested. When a chart is loaded, 500 additional bars before the visible
+range are fetched so that every indicator is fully ``warmed up'' at the first visible bar.
+
+\paragraph{Whole-market history.} Screening every stock on every past day requires a different data
+set. A background job downloads daily bars for every listed and delisted U.S.\ stock (excluding OTC
+securities, warrants, units and rights) from the consolidated SIP feed. The work is split into
+month~$\times$~1,000-symbol requests executed by six parallel workers, at roughly one minute per
+month of history; a month is marked as complete only when all of its requests have succeeded, so
+an interrupted download never leaves silent gaps. The database currently holds 2.7 million daily
+bars for 12,068 symbols from November 2025 to October 2026, 1,294 split events, cached intraday bars
+for 584 symbols and float values for 1,138 symbols (278\,MB).
+
+\paragraph{Unadjusted prices and split correction.} Because screening rules such as ``price between
+\$3 and \$20'' refer to the price a trader actually saw, the whole-market database stores
+\emph{unadjusted} prices and records split events separately. Let $F(d)$ be the cumulative product of
+split ratios (new shares per old share) with ex-dates on or before day $d$. The previous close and the
+average volume used on day $d$ are expressed in day-$d$ shares:
+\begin{equation}
+  \tilde c_{d-1} = c_{d-1}\,\frac{F(d-1)}{F(d)}, \qquad
+  \bar V_d = F(d)\cdot\frac{1}{N}\sum_{j=1}^{N} \frac{V_{d-j}}{F(d-j)},
+\end{equation}
+where $N$ is the averaging window. Without this correction, a 1-for-50 reverse split would appear
+as a 4,700\% one-day gain (Section~\ref{sec:validation}). Reverse splits are common among the small
+stocks this project studies: Alpaca reports roughly 1,200 per year.
+
+\section{Indicator Engine}
+
+Indicators are computed with vectorized pandas operations and stored as columns named
+deterministically from the indicator and its parameters (for example \texttt{EMA\_9} or
+\texttt{BB\_UPPER\_20\_2.0}), so the same indicator is never computed twice and conditions can refer
+to it by name. VWAP is computed per New York trading day,
+\(\mathrm{VWAP}=\mathrm{cumsum}(p\,v)/\mathrm{cumsum}(v)\) grouped by date. Indicator \emph{conditions}
+compare an indicator with a constant or with the price (\texttt{>}, \texttt{<}, crosses above,
+crosses below, price above, price crosses above, \ldots) and are combined with AND or OR. They are
+evaluated for all bars at once into boolean masks.
+
+\section{Strategy Representation}
+
+A strategy is a JSON document (Appendix~\ref{ch:appendices}) with six parts:
+\begin{enumerate}
+  \item the \textbf{universe}: the chart's symbol, or ``scanner matches'' with screening criteria;
+  \item \textbf{setup rules}: pattern rules that must all hold on the \emph{signal candle};
+  \item \textbf{indicator conditions} for entry and exit;
+  \item the \textbf{entry trigger};
+  \item \textbf{risk settings}: stop type, take-profit, maximum stop distance and end-of-day exit;
+  \item \textbf{position settings}: direction and position size as a percentage of available cash.
+\end{enumerate}
+The frontend offers eight \emph{style templates} that fill in these parts for a family of strategies
+(momentum pullback, breakout, Fibonacci retracement, support and resistance, dynamic support,
+candlestick pattern, indicator momentum, and an empty template), shown in
+Figure~\ref{fig:styles}. Every field remains editable.
+
+\subsection{Pattern rules}
+
+Each rule is a vectorized function from the bar history to a boolean per bar, evaluated only on
+completed candles. Table~\ref{tab:rules} lists the nine rules. The most important for the case
+study is the \emph{pullback} rule. For bar $t$ and a look-back window $W=\{t-L+1,\dots,t\}$, let
+$h = \arg\max_{s\in W} \mathrm{high}_s$ be the most recent bar at the swing high $H$, let
+$L_0 = \min_{s \in W, s \le h} \mathrm{low}_s$ be the start of the move up and
+$P = \min_{h < s \le t} \mathrm{low}_s$ the pullback low. The rule holds when
+\begin{equation}
+  \rho_{\min} \le \frac{H - P}{H - L_0} \le \rho_{\max}, \qquad
+  b_{\min} \le t - h \le b_{\max}, \qquad
+  \frac{H - L_0}{L_0} \ge m,
+\end{equation}
+that is, when the retracement, the length of the pullback in bars and the size of the move up are
+all within bounds. Ross Cameron's 50\% rule corresponds to $\rho_{\max} = 0.5$; a Fibonacci
+retracement strategy corresponds to $\rho \in [0.382, 0.618]$. The rule also exposes $P$ as the
+stop-loss level for a ``pullback low'' stop. It is implemented with NumPy sliding-window views, so
+the cost is linear in the number of bars for a fixed window.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Rule & Holds on the signal candle when \ldots \\
+\midrule
+Pullback holds the move & the pullback retraces between $\rho_{\min}$ and $\rho_{\max}$ of the prior move (above) \\
+Green volume outweighs red & average volume of green candles $\ge$ ratio $\times$ average of red candles over $N$ bars \\
+Holds above a line & the close (or low) is above VWAP / EMA / SMA for each of the last $N$ bars \\
+No topping tails & no candle in the last $N$ bars has an upper wick above a set share of its range \\
+Breakout & the close exceeds the highest high of the previous $N$ bars \\
+Volume spike & volume $\ge$ multiple $\times$ the average of the previous $N$ bars \\
+Candlestick pattern & a bullish engulfing, hammer or three-rising-candles pattern forms \\
+Bounces off a line & the low comes within a tolerance of VWAP / EMA / SMA and the candle closes green above it \\
+Bounces off support & the low comes within a tolerance of the lowest low of the previous $N$ bars and the candle closes green \\
+\bottomrule
+\end{tabularx}
+\caption{Pattern rules available in the strategy builder. All are long setups.}
+\label{tab:rules}
+\end{table}
+
+\subsection{Entry triggers and fills}
+
+A bar is a \emph{signal candle} when the indicator conditions and every pattern rule hold. Three
+triggers turn signals into trades:
+\begin{description}
+  \item[Close:] buy at the signal candle's close.
+  \item[Break of high:] on the next bar, if its high exceeds the signal candle's high $h_{t}$, buy at
+        $\max(\mathrm{open}_{t+1}, h_{t})$, which models a buy-stop order that fills at the open
+        when price gaps above the level.
+  \item[Confirmed break:] as above, but the signal candle must also close above the previous
+        candle's high. This is the confirmation-candle entry described in the background chapter.
+\end{description}
+Because a break-of-high entry fills \emph{during} a bar, the engine does not know whether that
+bar's low came before or after the fill. It takes the conservative view: if the entry bar also
+reaches the stop, the trade is counted as stopped out.
+
+\section{Backtest Engine}
+
+The engine processes bars in time order with a small \texttt{Book} object that holds cash, the open
+position and the list of closed trades. On each bar it (1) checks the stop-loss and take-profit
+against the bar's low and high, (2) evaluates exit conditions and the end-of-day rule, and (3) opens
+a position if the bar carries an entry signal and the book is flat. Stops are either a fixed
+percentage from the entry, the pullback low $P$, or the signal candle's low; a reward-to-risk target
+of $k$ places the take-profit at $\mathrm{entry} + k(\mathrm{entry} - \mathrm{stop})$. Setups whose
+stop lies more than a chosen percentage below the entry can be skipped. Each closed trade records
+its R multiple.
+
+When the engine was restructured to support these features, I verified that the rewritten engine
+reproduces the previous version's trades exactly on eight configurations covering long and short
+positions, stops and targets, AND/OR logic and crossover operators (Section~\ref{sec:validation}).
+
+\section{Scanner and Point-in-Time Universe Backtests}
+\label{sec:universe}
+
+The scanner (Figure~\ref{fig:scanner}) finds stocks that meet user-defined criteria: minimum and
+maximum price, minimum percentage change from the previous close, minimum relative volume, minimum
+volume and maximum float. Criteria presets include Ross Cameron's, but it is one option rather than
+the default. A \emph{live} mode checks Alpaca's list of the day's top gainers; a \emph{past date} mode
+evaluates every stock at the close of a chosen day from the whole-market database.
+
+Testing a strategy on scanner matches must avoid look-ahead bias: a stock that closed up 40\% may
+have been up only 5\% at 10\,a.m. The universe backtester therefore works in two stages.
+\begin{enumerate}
+  \item \textbf{Daily prefilter.} From the daily bars it selects the (stock, day) pairs that
+        \emph{could} have qualified at some point that day, using the most favourable value of each
+        criterion (for example the day's high instead of its close). This yields a superset of the
+        true candidates and keeps the intraday download small.
+  \item \textbf{Per-bar gate.} For each candidate day it loads intraday bars from 4:00\,a.m.\ to
+        8:00\,p.m.\ (cached after the first download) and, at every bar $t$, recomputes the
+        criteria from data available at $t$ only: the price at $t$, the change from the
+        split-corrected previous close, and the relative volume
+        \(\mathrm{RV}_t = \sum_{s \le t} v_s \,/\, \bar V_d\), where the sum runs over the day's bars
+        from 4:00\,a.m. A bar may be a signal candle only if the stock qualifies at that bar.
+\end{enumerate}
+All candidate bars across all stocks are then merged into one time-ordered stream (ties broken in
+favour of the stronger mover), and a single book trades them with at most one position at a time,
+closing every position by the end of its day. Float is the one criterion that cannot be evaluated
+point-in-time, because only current float values are available; stocks whose float is unknown
+(often delisted ones) are excluded unless the user chooses otherwise.
+
+\section{Run History}
+
+Every backtest request is stored in a \texttt{backtest\_runs} table together with the complete
+strategy configuration, symbol, timeframe, date range, capital, metrics, the full trade list and
+equity curve, and optional notes. The Results page (Figure~\ref{fig:results}) lists all runs, and a
+\emph{Settings \& notes} view reconstructs every setting used. One click loads a past run's settings
+back into the strategy editor so that it can be re-run on a different period, which is how the
+held-out evaluation in Chapter~\ref{ch:results} was performed.
+
+\section{Implementation Notes}
+
+The code base contains roughly 7,000 lines of Python and TypeScript. The frontend was tested
+end-to-end by driving a headless Chrome browser (Puppeteer) through the main workflows: scanning,
+opening a scan result in the chart, building a strategy from each template, running backtests and
+browsing the run history. Backend changes were checked against stored outputs and hand-constructed
+price series with known answers.

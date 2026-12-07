@@ -1,0 +1,480 @@
+This chapter presents the platform (Section~\ref{sec:platform}), the checks used to validate it
+(Section~\ref{sec:validation}), the exploratory experiments from the first half of the semester
+(Sections~\ref{sec:exp-design}--\ref{sec:exp-spy}) and the final experiments
+(Sections~\ref{sec:exp-dev}--\ref{sec:exp-lockbox}).
+
+Experiments 1--3 use the midterm settings: backtests start with \$10,000, commit 10\% of available
+cash to each trade, ignore transaction costs and, for scanner strategies, use the Ross Cameron
+screening criteria of Chapter~\ref{ch:background} with a 30-day relative-volume average. They are
+kept because they motivated the design of the final experiments, but their numbers are optimistic.
+Experiments 4--9 use the costs, risk-based sizing and periods of
+Sections~\ref{sec:costs}--\ref{sec:pipeline}. Results are expressed mainly in R multiples per
+trade, net of costs, because R does not depend on position size.
+
+\section{The Platform}
+\label{sec:platform}
+
+Figures~\ref{fig:chart}--\ref{fig:results} show the main screens. Figure~\ref{fig:chart} is the chart
+view opened from a backtest trade: the entry is marked with an arrow and the exit with the trade's
+percentage result. Figure~\ref{fig:scanner} shows a past-date scan with the Ross Cameron preset.
+Figures~\ref{fig:styles} and~\ref{fig:builder} show the strategy builder, and
+Figure~\ref{fig:results} the saved run history.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{chart.png}
+\caption{Chart view of a backtest trade (CDTG, August 19, 2026, 5-minute candles) with a 20-period
+SMA overlay, the RSI pane and the drawing toolbar. The trade was entered at \$5.87 on the break of a
+signal candle's high and exited at its 3{:}1 target of \$7.94 (+35\%). The time axis is in UTC.}
+\label{fig:chart}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{scanner.png}
+\caption{Past-date scan for September 16, 2026 with the Ross Cameron criteria. Two of
+roughly 12,000 stocks qualified at the close.}
+\label{fig:scanner}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{styles.png}
+\caption{Choosing a strategy style. Each card fills in rules that remain fully editable.}
+\label{fig:styles}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{builder.png}
+\caption{The momentum pullback template in the strategy builder: setup rules (one expanded to show
+its parameters), indicator conditions, and entry and risk settings.}
+\label{fig:builder}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{results.png}
+\caption{Results page with the saved run history on the left. Each run keeps its configuration,
+metrics, trades, equity curve and notes.}
+\label{fig:results}
+\end{figure}
+
+\section{Validation}
+\label{sec:validation}
+
+Because every conclusion in this project depends on the correctness of the backtester, I checked
+each component against cases with known answers before running experiments.
+
+\begin{itemize}
+  \item \textbf{Engine regression.} After the engine was restructured to support pattern rules,
+        triggers and setup-based stops, I ran the previous and new versions on eight configurations
+        (four strategies on AAPL daily bars from 2023 to 2025 and on TSLA 5-minute bars in September
+        2026, covering long and short positions, AND/OR logic, crossovers, stops and targets). The
+        trade lists were identical.
+  \item \textbf{Hand-constructed setup.} On a synthetic 13-bar series with a move from \$9.90 to
+        \$12.00 and a pullback to \$11.20 (a 38\% retracement), the confirmed-break trigger entered
+        at \$11.80, the break of the confirmation candle's high, with a stop at the \$11.20 pullback
+        low, and the break-of-high trigger entered one bar earlier at \$11.70, as intended.
+  \item \textbf{Manual trade audit.} I compared individual backtest trades with the underlying
+        1-minute bars. For example, an FTFT trade on September 9, 2026 entered at \$3.21 when price
+        broke the high of a confirmation candle that had closed at \$3.08 above the prior high of
+        \$3.07; the stop was the \$2.80 pullback low, a 27\% retracement of the move, and VWAP and the
+        9 EMA had held for the preceding five closes.
+  \item \textbf{Split correction.} CXAI underwent a 1-for-50 reverse split. Comparing raw prices
+        across the split gives an apparent one-day gain of 4,687\%; the corrected change is $-4.3$\%.
+  \item \textbf{Scanner.} The past-date scan for September 16, 2026 (Figure~\ref{fig:scanner})
+        returns MEDS, up 274.7\% on 70$\times$ relative volume with a 1.46 million share float, and
+        NAMI, up 36.8\% on 6.6$\times$ relative volume, consistent with the daily data.
+  \item \textbf{Indicator bug found.} The original VWAP implementation reset at midnight UTC instead
+        of the start of the New York trading day and failed on data covering a single day. It was
+        rewritten to group by the Eastern-time trading date.
+\end{itemize}
+
+\section{Experiment 1: Formalizing the Momentum Pullback Strategy}
+\label{sec:exp-design}
+
+The first experiment asks how a strategy that is described in words performs once it is made
+precise, and how much the result depends on details the verbal description leaves open (RQ1 and
+RQ2). I backtested the momentum pullback template and fourteen variants on scanner-selected stocks
+from August 1 to October 25, 2026 (59 trading days). Over this period 230 stocks on 334 stock-days
+could have met the screening criteria at some point in the day.
+
+Table~\ref{tab:exp1} reports the results and Figure~\ref{fig:equity} shows selected equity curves.
+``Tuned'' denotes the 5-minute version with the break-of-high trigger and pre-market trading, the
+best combination of the first five rows.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Configuration & Trades & Return & Win \% & Profit factor & Max DD \\
+\midrule
+15Min, as described & 5 & $-4.3\%$ & 40.0 & 0.25 & $-5.8\%$ \\
+5Min, as described & 10 & $-3.5\%$ & 20.0 & 0.61 & $-4.0\%$ \\
+1Min, as described & 47 & $-7.0\%$ & 19.1 & 0.71 & $-13.1\%$ \\
+5Min, break-of-high trigger & 53 & $-0.7\%$ & 32.1 & 0.97 & $-12.2\%$ \\
+5Min, pre-market trading & 11 & $-3.2\%$ & 27.3 & 0.64 & $-3.8\%$ \\
+\midrule
+Tuned (5Min, break + pre-market), 2{:}1 & 87 & $+3.5\%$ & 33.3 & 1.10 & $-11.0\%$ \\
+Tuned, 1.5{:}1 target & 88 & $+3.1\%$ & 38.6 & 1.10 & $-8.2\%$ \\
+Tuned, 3{:}1 target & 82 & $+10.1\%$ & 26.8 & 1.27 & $-10.4\%$ \\
+Tuned, skip stops $>10\%$ away & 74 & $-3.4\%$ & 31.1 & 0.85 & $-8.0\%$ \\
+Tuned, looser scanner (20\%, 3$\times$) & 124 & $+3.0\%$ & 33.9 & 1.07 & $-8.8\%$ \\
+Tuned, without the topping-tail rule & 151 & $-5.2\%$ & 30.5 & 0.93 & $-18.1\%$ \\
+1Min, break + pre-market, stops $\le 10\%$ & 434 & $-28.1\%$ & 26.7 & 0.70 & $-28.7\%$ \\
+\midrule
+Same stocks: VWAP bounce & 264 & $-8.8\%$ & 31.8 & 0.96 & $-32.0\%$ \\
+Same stocks: 20-bar breakout on 2$\times$ volume & 263 & $-27.5\%$ & 25.9 & 0.81 & $-35.3\%$ \\
+Same stocks: Fibonacci 38.2--61.8\% pullback & 285 & $-18.7\%$ & 29.1 & 0.84 & $-27.7\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Momentum pullback variants and alternative rules on scanner-selected stocks,
+August 1 -- October 25, 2026. Max DD is the maximum drawdown.}
+\label{tab:exp1}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\textwidth]{equity_variants.pdf}
+\caption{Equity curves (daily) for selected configurations from Table~\ref{tab:exp1}.}
+\label{fig:equity}
+\end{figure}
+
+Three observations stand out.
+
+\paragraph{The literal strategy almost never trades.} On 15-minute candles the strategy took five
+trades in three months. Table~\ref{tab:funnel} shows why, by counting the bars that survive each
+rule in turn. The confirmation-candle requirement removes over 90\% of otherwise valid setups at
+every timeframe: a candle that closes above the previous high is usually itself the new high, so it
+no longer lies inside a pullback. Details the verbal description leaves open, such as the entry
+trigger, the candle interval and whether pre-market trading is allowed, change the number of trades
+by two orders of magnitude.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Bars remaining after each rule & 15Min & 5Min & 1Min \\
+\midrule
+Stock meets scanner criteria at this bar & 2,880 & 8,421 & 39,646 \\
++ pullback no deeper than 50\% & 267 & 955 & 4,716 \\
++ green volume $\ge$ red volume & 190 & 655 & 3,514 \\
++ closes above VWAP for 5 bars & 154 & 446 & 1,763 \\
++ closes above 9 EMA for 5 bars & 141 & 332 & 1,208 \\
++ no topping tails & 72 & 159 & 716 \\
++ confirmation candle & 6 & 13 & 73 \\
++ next bar breaks its high (entries) & 5 & 10 & 51 \\
+\bottomrule
+\end{tabular}
+\caption{Number of bars passing each rule of the momentum pullback strategy, August 1 -- October 25,
+2026, regular trading hours.}
+\label{tab:funnel}
+\end{table}
+
+\paragraph{The rules matter more than the stock selection.} The three alternative rules applied to
+the same scanner-selected stocks all lost money (profit factors 0.81--0.96), and removing the
+topping-tail filter turned a small profit into a loss with a drawdown of 18\%. Picking ``stocks in
+play'' is therefore not by itself sufficient; whatever edge exists depends on the entry rules.
+
+\paragraph{Performance is fragile.} Every profitable configuration in Table~\ref{tab:exp1} owes its
+profit to a handful of trades. In the 3{:}1 configuration the three largest winners earned \$1,490
+against a total profit of \$1,005; without them the strategy loses \$485. The same holds for the
+2{:}1 (\$1,050 vs.\ \$351), 1.5{:}1 (\$796 vs.\ \$312) and looser-scanner (\$1,100 vs.\ \$304)
+configurations. The monthly results are also inconsistent: the 3{:}1 configuration gained \$658 in
+August, lost \$739 in September and gained \$1,086 in October.
+
+\section{Experiment 2: Out-of-Sample Evaluation}
+\label{sec:exp-holdout}
+
+The configurations in Experiment~1 were chosen by looking at August--October results. To test
+whether the choices generalize (RQ5), I re-ran four of them on January 1 -- July 31, 2026, data
+that played no role in choosing them, using the run history's ``load these settings'' feature. Over
+this period 387 stocks on 708 stock-days could have qualified.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Aug--Oct (development)} & \multicolumn{3}{c}{Jan--Jul (held out)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Configuration & Trades & Profit factor & Trades & Return & Profit factor \\
+\midrule
+5Min, as described & 10 & 0.61 & 21 & $+11.8\%$ & 2.06 \\
+Tuned, 2{:}1 & 87 & 1.10 & 232 & $+0.6\%$ & 1.01 \\
+Tuned, 3{:}1 & 82 & 1.27 & 220 & $-2.2\%$ & 0.98 \\
+VWAP bounce & 264 & 0.96 & 541 & $-50.8\%$ & 0.83 \\
+\bottomrule
+\end{tabular}
+\caption{Development versus held-out performance.}
+\label{tab:holdout}
+\end{table}
+
+Table~\ref{tab:holdout} and Figure~\ref{fig:monthly} show the result. The best development
+configuration (tuned, 3{:}1) fell from a profit factor of 1.27 to 0.98 on held-out data, and the 2{:}1
+version fell to break-even. Conversely, the literal 5-minute strategy, which the development period
+had ``rejected'', was the best held-out configuration, though with only 21 trades and with \$1,117 of
+its \$1,179 profit coming from three trades. The ranking of configurations did not carry over from
+one period to the other. This is exactly the data-snooping effect described in
+Chapter~\ref{ch:relatedwork}: with a dozen variants evaluated on 59 trading days, the best-looking
+one was largely selected for its luck.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\textwidth]{monthly_pnl.pdf}
+\caption{Monthly profit and loss of the tuned 3{:}1 configuration, January -- October 2026. Only
+the shaded months were used to choose the configuration.}
+\label{fig:monthly}
+\end{figure}
+
+\section{Experiment 3: Strategy Styles on a Broad Index}
+\label{sec:exp-spy}
+
+As a contrast with the small-cap setting, four strategy templates were tested on daily bars of the
+SPDR S\&P 500 ETF (SPY) from January 2021 to October 2026, against buying and holding the ETF
+(Table~\ref{tab:spy}).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Strategy (SPY, daily) & Trades & Return & Win \% & Profit factor & Max DD \\
+\midrule
+20-day breakout on 1.5$\times$ volume & 6 & $+0.2\%$ & 50.0 & 1.48 & $-0.7\%$ \\
+20 EMA bounce above the 50 SMA & 57 & $+0.6\%$ & 33.3 & 1.12 & $-2.3\%$ \\
+MACD momentum with RSI $>50$ & 45 & $+1.3\%$ & 44.4 & 1.49 & $-1.2\%$ \\
+Bullish engulfing & 32 & $-0.5\%$ & 28.1 & 0.85 & $-1.8\%$ \\
+\midrule
+Buy and hold & 1 & $+106.0\%$ & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\caption{Strategy templates on SPY daily bars, January 2021 -- October 2026.}
+\label{tab:spy}
+\end{table}
+
+Because each trade commits only 10\% of capital and the strategies are out of the market most of the
+time, the returns are not directly comparable with buy-and-hold. Even so, scaling the best rule to
+full investment would give a return of roughly 13\%, an order of magnitude below simply holding the
+index. Three of the four rules have profit factors above 1, but over 6 to 57 trades in almost six
+years these differences are not distinguishable from chance. A proper comparison requires
+exposure-adjusted benchmarks, which are part of the plan for the second half of the semester.
+
+\section{Experiment 4: The Base Strategy with Costs}
+\label{sec:exp-dev}
+
+With costs and risk-based sizing, the base strategy is a clear loser on DEV: 263 trades, a win rate
+of 30.4\%, a mean of $-0.319R$ per trade ($t = -3.50$), a profit factor of 0.74 and a return of
+$-34.1\%$ with a maximum drawdown of $-36.9\%$. The high-recall primary strategy used for
+meta-labeling produced 3,591 signals on 369 stocks over 161 trading days; 31.4\% were profitable
+after costs and the mean was $-0.280R$. Most trades end at the stop (2,365 of 3,591), 1,030 reach
+the target and 196 are closed at the end of the day.
+
+The comparison that matters most is the lockbox result of the same 62 trades with and without
+costs (Table~\ref{tab:lockbox}): $+0.161R$ per trade gross and $-0.131R$ net. Costs of
+roughly $0.3R$ per trade are larger than any gross edge measured in this project.
+
+\section{Experiment 5: Sensitivity to Thresholds (RQ2)}
+\label{sec:exp-sens}
+
+Figure~\ref{fig:sensitivity} varies one parameter of the base strategy at a time on DEV. Most rule
+thresholds barely matter: across retracement limits of 30--75\%, targets of 1:1 to 4:1, and the
+VWAP and EMA hold lengths, the mean stays between about $-0.27R$ and $-0.39R$. Three choices matter
+much more:
+\begin{itemize}
+  \item \textbf{Time of day.} Allowing new signals only until 12:30 instead of 16:00 moves the mean
+        from $-0.319R$ (263 trades) to $+0.049R$ (120 trades).
+  \item \textbf{Minimum stop distance.} Skipping setups whose stop is within 4\% of the entry
+        moves it to $-0.039R$ (178 trades); most of the effect comes from removing stops so tight
+        that slippage exceeds the planned risk.
+  \item \textbf{Entry trigger.} The confirmation-candle entry gives $-0.103R$ but only 44 trades,
+        against $-0.319R$ for the break-of-high entry.
+\end{itemize}
+None of these changes produces a mean that is clearly positive, and each was found by looking at
+DEV, so each is itself a test that must be counted.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{sensitivity.pdf}
+\caption{Mean net R per trade on DEV as one parameter of the base strategy varies; orange marks the
+midterm value. Only signal timing and the minimum stop distance move the mean close to zero.}
+\label{fig:sensitivity}
+\end{figure}
+
+\section{Experiment 6: Meta-Labeling (RQ3)}
+\label{sec:exp-ml}
+
+Table~\ref{tab:ml} summarizes the three models on the out-of-fold period (February 12 -- August
+31). All three are barely better than chance at ranking signals: the mean fold AUC is 0.515 for
+logistic regression, 0.533 for XGBoost and 0.531 for the random forest. Yet taking only the top
+20\% of signals improves the mean R considerably, and for the random forest the improvement is
+unlikely to be luck: its 348 approved signals averaged $-0.091R$ against $-0.252R$ for random
+subsets of the same size ($p = 0.013$). Traded as a portfolio, the filter cut the loss from
+$-94.1\%$ (1,228 trades) to $-20.4\%$ (220 trades), but the filtered strategy still lost money.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & Mean & \multicolumn{4}{c}{Top 20\% of signals} \\
+\cmidrule(l){3-6}
+Model & fold AUC & Signals & Win \% & Mean R & $p$ vs.\ random \\
+\midrule
+All signals, no filter & -- & 3,124 & 32.3 & $-0.252$ & -- \\
+Logistic regression & 0.515 & 594 & 35.9 & $-0.162$ & 0.041 \\
+XGBoost & 0.533 & 395 & 34.7 & $-0.192$ & 0.187 \\
+Random forest & 0.531 & 348 & 38.5 & $-0.091$ & 0.013 \\
+\bottomrule
+\end{tabular}
+\caption{Meta-labeling on DEV, out of fold. ``$p$ vs.\ random'' is the share of random subsets of
+the same size whose mean R is at least as high.}
+\label{tab:ml}
+\end{table}
+
+The selection rule chose the random forest with $q = 0.2$. Its most important features, measured
+by the drop in AUC when a feature is shuffled, were the distance from VWAP, volume relative to the
+previous 20 bars, the number of bars since the swing high, the last bar's return and the distance
+from the high of the day. Each feature's contribution is small (at most 0.01 of AUC), which is
+consistent with the low overall AUC. The model mostly learns to avoid the worst signals rather
+than to find good ones: the mean R by score decile (Figure~\ref{fig:deciles}) is negative in every
+decile.
+
+\section{Experiment 7: Parameter Optimization (RQ4)}
+\label{sec:exp-opt}
+
+\paragraph{Walk-forward comparison.} Figure~\ref{fig:walkforward} shows each test month. Over the
+five unseen months, the TPE winners traded 92 times with a mean of $-0.040R$ ($t = -0.22$, profit
+factor 0.99), random search traded 86 times with $+0.188R$ ($t = 0.93$, profit factor 1.29) and
+the base strategy traded 181 times with $-0.261R$ ($t = -2.34$). Searching took the strategy from a
+clear loser to roughly break-even, but neither search's 95\% confidence interval for the mean daily
+R excludes zero (TPE $[-0.26, 0.22]$, random $[-0.07, 0.39]$), and the month-to-month swings are
+larger than the difference between the samplers. Bayesian search did not beat random search.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\textwidth]{walkforward.pdf}
+\caption{Walk-forward parameter search: mean R per trade in each test month for the midterm
+parameters and for the winners of 40-trial TPE and random searches on the earlier months.}
+\label{fig:walkforward}
+\end{figure}
+
+\paragraph{Final search and the Reality Check.} The final 120-trial search on all of DEV found a
+configuration with 39 trades, a 51.3\% win rate, $+0.762R$ per trade, a profit factor of 2.38 and
+a return of $+32.6\%$ ($t = 2.61$). It restricts signals to before 11:30, requires a stop at least
+2.2\% below the entry and a larger prior move (8.1\%), and holds above the 9 EMA for 9 bars. Taken
+alone, its daily returns look significant ($p = 0.009$). White's Reality Check over all 120 trials
+gives $p = 0.196$: a best-of-120 result this good is not unusual when none of the configurations
+has an edge. Its lockbox result (Section~\ref{sec:exp-lockbox}) confirms this.
+
+\section{Experiment 8: The Exploration Ledger}
+\label{sec:exp-explore}
+
+The ledger holds 65 variants in six families: 18 alternative setups, 13 fixes to the base strategy,
+12 market-regime filters, 10 neighbours of an opening-range breakout, 7 exit rules and 5 universe
+restrictions. On all of DEV, 42 of them had a positive mean R, but only 9 were positive in both
+halves, and only one met the full promotion rule: the fixed base strategy limited to 04:00--13:30,
+exiting on a close below VWAP, traded only when the number of recent gappers is above its running
+median (``hot market''). Its DEV mean was $+1.03R$ ($t = 1.12$) but almost all of it came from the
+second half ($+0.012R$ in January--April, $+1.754R$ in May--August). White's Reality Check over
+all 65 variants gives $p = 0.169$ for the best of them. The exploration therefore found nothing
+that is distinguishable from the luck expected after 65 tries.
+
+\section{Experiment 9: The Lockbox (RQ1, RQ5)}
+\label{sec:exp-lockbox}
+
+Table~\ref{tab:lockbox} and Figure~\ref{fig:lockbox} report every frozen strategy on
+September 1 -- November 12, 2026. Over the same period SPY returned $-1.3\%$; because these
+strategies are in the market less than 7\% of the time, an exposure-matched SPY position would
+have returned about 0\%, so the relevant benchmark is zero.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrc@{}}
+\toprule
+Strategy & Trades & Win \% & Mean R & PF & Return & Daily R, 95\% CI \\
+\midrule
+Base, no costs & 62 & 38.7 & $+0.161$ & 1.07 & $+2.2\%$ & $[-0.12,\ 0.48]$ \\
+Base, with costs & 62 & 35.5 & $-0.131$ & 0.84 & $-5.5\%$ & $[-0.59,\ 0.24]$ \\
+Optimized (TPE on DEV) & 12 & 16.7 & $-0.482$ & 0.45 & $-5.7\%$ & $[-0.36,\ 0.11]$ \\
+Candidate 1: fixes only & 32 & 40.6 & $+0.086$ & 1.06 & $+1.1\%$ & $[-0.23,\ 0.33]$ \\
+Candidate 2: promoted variant & 8 & 12.5 & $-0.524$ & 0.45 & $-3.9\%$ & $[-0.23,\ 0.05]$ \\
+Candidate 3: opening-range breakout & 11 & 36.4 & $+0.100$ & 1.15 & $+1.0\%$ & $[-0.14,\ 0.22]$ \\
+\midrule
+Primary, all signals & 449 & 30.1 & $-0.364$ & 0.64 & $-63.2\%$ & $[-4.19,\ -2.19]$ \\
+Primary + ML filter & 61 & 36.1 & $-0.168$ & 0.88 & $-4.5\%$ & $[-0.73,\ 0.39]$ \\
+\midrule
+SPY buy and hold & -- & -- & -- & -- & $-1.3\%$ & -- \\
+\bottomrule
+\end{tabular}
+\caption{The lockbox, September 1 -- November 12, 2026 (52 trading days). All rows except the first
+include costs. PF is the profit factor; the confidence interval is for the mean R per trading day
+(stationary bootstrap).}
+\label{tab:lockbox}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{lockbox_equity.pdf}
+\caption{Lockbox equity curves. (a) The primary strategy with and without the meta-labeling
+filter. (b) The base strategy with and without costs, the optimized strategy and SPY.}
+\label{fig:lockbox}
+\end{figure}
+
+Five results stand out.
+
+\begin{enumerate}
+  \item \textbf{Costs decide the sign.} The base strategy's gross result was slightly positive and
+        its net result negative. Neither is distinguishable from zero.
+  \item \textbf{The optimized strategy collapsed.} The configuration that made $+0.762R$ per trade on
+        DEV took only 12 trades on the lockbox and lost $-0.482R$ per trade, as the Reality Check
+        predicted.
+  \item \textbf{The ML filter helped but did not make money.} On the 992 lockbox signals (29.9\%
+        profitable, mean $-0.372R$), the model's AUC was 0.552 and its log loss 0.609 against 0.610
+        for always predicting the base rate. The 89 signals it approved averaged $-0.168R$; the 903
+        it rejected averaged $-0.392R$. Against random subsets of the same size the improvement has
+        $p = 0.064$, just above the conventional 0.05. Traded, the filter turned a $-63.2\%$ loss
+        into $-4.5\%$ (Figure~\ref{fig:lockbox}a). Figure~\ref{fig:deciles} shows that the ordering
+        of score deciles is only loosely preserved out of sample.
+  \item \textbf{The positive candidates are not evidence of an edge.} Candidates 1 and 3 made
+        $+1.1\%$ and $+1.0\%$, on 32 and 11 trades. Without their three best trades, both lose
+        money ($-\$465$ and $-\$491$), and their confidence intervals comfortably include zero.
+        The one variant that passed the promotion rule lost money.
+  \item \textbf{The rankings did not carry over.} The best DEV configurations (optimized and
+        promoted) had the two worst results per trade on the lockbox, repeating the pattern of Experiment~2.
+\end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\textwidth]{ml_deciles.pdf}
+\caption{Mean R per signal by random-forest score decile, on DEV out of fold and on the lockbox.
+Every decile loses money; the model separates bad signals from very bad ones.}
+\label{fig:deciles}
+\end{figure}
+
+\paragraph{How large an edge could have been detected?} The base strategy's 62 lockbox trades
+had a mean of $-0.131R$ with $t = -0.71$, which implies a standard deviation of about $1.45R$ per
+trade. Detecting a true edge of $+0.2R$ per trade at $t \approx 2$ would need about
+$(2 \times 1.45 / 0.2)^2 \approx 210$ trades, more than three times as many as the lockbox
+provides. The lockbox can therefore rule out large edges but not small ones; ``no detectable edge''
+is the accurate description.
+
+\section{Summary of Findings}
+
+\begin{enumerate}
+  \item A strategy described in a few sentences leaves many implementation choices open, and these
+        choices change its behaviour drastically (Table~\ref{tab:funnel}).
+  \item After realistic costs, the momentum pullback strategy loses money on development data
+        ($-0.32R$ per trade, $t = -3.5$) and shows no detectable edge on the lockbox. Costs of about
+        $0.3R$ per trade exceed any gross edge measured.
+  \item A machine-learning filter of the strategy's signals reliably avoids the worst signals
+        ($p = 0.013$ on DEV, $p = 0.064$ on the lockbox) but does not make the strategy profitable.
+  \item Parameter search and open-ended exploration both produce configurations that look
+        profitable on development data. None survives White's Reality Check, and the best of them
+        had the worst results per trade on the lockbox.
+  \item Every configuration that made money in any period owed its profit to two or three trades.
+\end{enumerate}

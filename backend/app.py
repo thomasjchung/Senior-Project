@@ -5,6 +5,7 @@ from data.routes import bp as data_bp
 from strategies.routes import bp as strategies_bp
 from backtest.routes import bp as backtest_bp
 from scanner.routes import bp as scanner_bp
+from ml.routes import bp as ml_bp
 from scanner.market_db import init_market_db
 
 
@@ -20,6 +21,7 @@ def create_app():
     app.register_blueprint(strategies_bp)
     app.register_blueprint(backtest_bp)
     app.register_blueprint(scanner_bp)
+    app.register_blueprint(ml_bp)
 
     @app.get("/api/ping")
     def ping():

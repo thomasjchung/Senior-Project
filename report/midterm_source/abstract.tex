@@ -1,0 +1,29 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Technical trading strategies, such as candlestick patterns, moving-average rules and momentum
+setups, are widely promoted online, usually with hand-picked examples of trades that worked.
+This project asks whether such strategies contain real predictive information when they are
+tested consistently, and whether machine learning can improve them without simply overfitting
+the historical data.
+
+This report describes progress through the midpoint of the semester. I have built
+\emph{Signal or Noise}, a web application and backtesting engine (Python/Flask and
+React/TypeScript, roughly 7,000 lines of code) that lets a user chart historical market data,
+compose a strategy from configurable rules, and backtest it with standardized metrics.
+Beyond the proposal's single-stock design, the platform includes a whole-market stock scanner
+and a \emph{point-in-time universe} backtester: a strategy can be tested on whichever stocks met
+a set of screening criteria at each moment, using only information available at that moment and
+correcting for the more than one thousand reverse stock splits per year in the U.S. market.
+Every backtest is saved together with the exact settings that produced it.
+
+As a first case study I implemented a popular small-cap ``momentum pullback'' strategy
+attributed to the day trader Ross Cameron and ran 24 backtests of it and related strategies.
+The best configuration found on August--October 2026 data (profit factor 1.27, +10.1\%)
+did not survive on held-out January--July 2026 data (profit factor 0.98, $-2.2$\%), and in every
+profitable configuration on the development data the three largest trades accounted for more than
+the total profit.
+These early results illustrate the central concern of the project: apparently profitable
+technical rules are easily produced by data snooping. The second half of the semester will add
+transaction costs, walk-forward evaluation, a supervised learning model of trade success and
+systematic parameter optimization.

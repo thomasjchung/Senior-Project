@@ -1,0 +1,31 @@
+Several extensions would strengthen or broaden the project:
+
+\begin{itemize}
+  \item \textbf{A fully untouched lockbox and more history.} Downloading 2025 (and earlier) data would
+        allow a lockbox that no part of the project has seen, and evaluation across several market
+        regimes.
+  \item \textbf{Finer data and a better cost model.} 1-minute bars or quotes would reduce intrabar
+        ambiguity, and modelling the actual bid--ask spread would replace the fixed slippage rule.
+  \item \textbf{A larger test of the machine-learning filter.} The filter's improvement over random
+        selection ($p = 0.064$ on the lockbox) is the closest thing to a positive result; a longer
+        out-of-sample period would show whether it is real.
+  \item \textbf{More strategy families.} The style picker currently covers momentum pullbacks,
+        breakouts, Fibonacci retracements, support and resistance, moving-average support,
+        candlestick patterns and indicator momentum. Other popular approaches, including
+        divergences, fair value gaps, changes of character, Heikin Ashi and Renko charts, harmonic
+        patterns and Elliott waves, require more involved pattern detection and are natural
+        additions.
+  \item \textbf{Natural-language strategy input.} Converting a written or spoken description of a
+        strategy into the platform's rule representation would make it possible to test claims
+        directly from the sources that promote them, while showing the user which details the
+        description left unspecified.
+  \item \textbf{Historical float and fundamentals.} Point-in-time share counts would remove the
+        remaining look-ahead and survivorship bias in the float filter.
+  \item \textbf{Live paper trading.} Running a strategy forward on Alpaca's paper-trading API would
+        provide a truly out-of-sample test, including real fills.
+  \item \textbf{Other markets and intervals.} Testing whether the same rules generalize across asset
+        classes such as ETFs, futures and cryptocurrencies, across time intervals and across market
+        regimes.
+  \item \textbf{User accounts.} Saving chart overlays, drawings, strategies and run histories per user,
+        so that the application can be shared.
+\end{itemize}

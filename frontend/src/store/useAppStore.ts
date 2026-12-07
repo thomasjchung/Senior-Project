@@ -39,7 +39,7 @@ export interface Drawing {
   p2: DrawingPoint;
 }
 
-export type AppTab = "chart" | "scanner" | "strategy" | "results";
+export type AppTab = "chart" | "scanner" | "strategy" | "results" | "ml";
 
 interface AppState {
   // Symbol / data selection

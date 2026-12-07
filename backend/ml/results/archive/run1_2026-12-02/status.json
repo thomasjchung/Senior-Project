@@ -1,0 +1,29 @@
+{
+ "running": false,
+ "pid": 83371,
+ "started_at": "2026-12-02T16:00:13+00:00",
+ "finished_at": "2026-12-02T19:25:04+00:00",
+ "steps": [
+  {
+   "name": "dataset",
+   "state": "done",
+   "started_at": "2026-12-02T16:00:13+00:00",
+   "finished_at": "2026-12-02T16:00:53+00:00",
+   "seconds": 40
+  },
+  {
+   "name": "meta_label",
+   "state": "done",
+   "started_at": "2026-12-02T16:00:53+00:00",
+   "finished_at": "2026-12-02T16:02:03+00:00",
+   "seconds": 70
+  },
+  {
+   "name": "optimize",
+   "state": "done",
+   "started_at": "2026-12-02T16:02:03+00:00",
+   "finished_at": "2026-12-02T19:25:04+00:00",
+   "seconds": 12182
+  }
+ ]
+}

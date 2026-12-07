@@ -1,0 +1,108 @@
+This chapter introduces the market-data and trading concepts used throughout the report.
+
+\section{Market Data}
+
+\paragraph{Bars (candlesticks).} Price history is summarized as a sequence of \emph{bars}, one per
+time interval (for example one minute, five minutes or one day). Each bar records the
+\emph{open}, \emph{high}, \emph{low} and \emph{close} price during the interval and the traded
+\emph{volume}, abbreviated OHLCV. A bar is drawn as a candlestick: the \emph{body} spans the open
+and close and is green when the close is above the open and red otherwise; thin \emph{wicks}
+extend to the high and low. A long upper wick (a ``topping tail'') means that price traded much
+higher during the interval but sellers pushed it back down before the close.
+
+\paragraph{Sessions.} U.S. stocks trade in a regular session from 9:30\,a.m.\ to 4:00\,p.m.\ Eastern
+Time, with extended-hours trading from 4:00\,a.m.\ (pre-market) and until 8:00\,p.m.\ (after-hours).
+Much of the activity in small, fast-moving stocks happens in the pre-market.
+
+\paragraph{Consolidated and single-venue data.} Trades in a U.S.\ stock occur on many exchanges.
+The Securities Information Processor (SIP) feed consolidates all of them; a single venue such as
+the IEX exchange sees only a few percent of total volume. This project obtains data from Alpaca
+Markets \cite{alpaca}, whose free tier provides consolidated SIP history (delayed by 15 minutes)
+and real-time IEX data.
+
+\paragraph{Corporate actions.} In a \emph{stock split} each share is exchanged for several new
+shares (or, in a \emph{reverse split}, several shares are merged into one). Prices before the event
+are not comparable with prices after it. Data vendors usually publish \emph{split-adjusted}
+history, in which past prices are rescaled to today's share count. Adjusted prices are convenient
+for long-term charts but misleading for rules that refer to absolute price levels: a stock that
+traded at \$5 before a 1-for-50 reverse split appears in adjusted history at \$250.
+
+\paragraph{Float and relative volume.} The \emph{float} is the number of shares available for public
+trading. \emph{Relative volume} compares a stock's volume today with its average daily volume over a
+trailing window (30 trading days in this report); a value of $5\times$ means the stock is trading
+five times its usual volume.
+
+\section{Technical Indicators}
+
+The platform implements the standard indicators below; $c_t$ denotes the close of bar $t$.
+\begin{itemize}
+  \item \textbf{Simple and exponential moving averages.}
+        $\mathrm{SMA}_n(t) = \frac{1}{n}\sum_{i=0}^{n-1} c_{t-i}$ and
+        $\mathrm{EMA}_n(t) = \alpha c_t + (1-\alpha)\,\mathrm{EMA}_n(t-1)$ with $\alpha = 2/(n+1)$.
+  \item \textbf{Bollinger Bands}: $\mathrm{SMA}_n \pm k\sigma_n$, where $\sigma_n$ is the rolling
+        standard deviation of the close.
+  \item \textbf{Relative Strength Index}: $\mathrm{RSI} = 100 - 100/(1+\mathrm{RS})$, where RS is the
+        ratio of average gains to average losses over $n$ bars.
+  \item \textbf{MACD}: the difference between a fast and a slow EMA of the close, its signal line
+        (an EMA of the MACD) and their difference, the histogram.
+  \item \textbf{Stochastic oscillator}: the position of the close within the high--low range of the
+        last $k$ bars, smoothed.
+  \item \textbf{Volume-weighted average price (VWAP)}, reset at the start of each trading day:
+        $\mathrm{VWAP}(t) = \sum_{s \le t} p_s v_s / \sum_{s \le t} v_s$ with typical price
+        $p_s = (h_s + l_s + c_s)/3$. Intraday traders treat VWAP as the ``fair'' price of the day.
+\end{itemize}
+
+\section{Strategies, Risk and Reward}
+
+A \emph{strategy} specifies when to enter a position, when to exit, and how large the position is.
+A \emph{stop-loss} closes the position if price falls to a predetermined level and a
+\emph{take-profit} closes it at a predetermined gain. The distance from the entry price to the stop
+is the trade's \emph{risk} $R$ per share; results are often expressed in multiples of $R$. A
+strategy with a $2{:}1$ reward-to-risk target places its take-profit at $2R$ above the entry, so it
+breaks even with a win rate of one third (before costs).
+
+\paragraph{Ross Cameron's momentum pullback.} The first case study in this project is a strategy
+popularized by the day trader Ross Cameron \cite{cameron2015daytrade}, chosen because it is widely
+promoted and precisely enough described to be formalized. It trades small, low-priced stocks that
+are making unusually large moves on unusually high volume. The screening criteria used in this
+report are a price between \$3 and \$20, a gain of at least 30\% on the day, at least $5\times$
+relative volume and a float below 10 million shares. Within such a stock, the trader waits for a
+sharp move up followed by a shallow pullback, and buys when price resumes upward. The rules, as
+described to me, are:
+\begin{enumerate}
+  \item the pullback must not retrace more than 50\% of the preceding move up;
+  \item volume on green (rising) candles should exceed volume on red (falling) candles;
+  \item price should not break below VWAP;
+  \item price should not break below the 9-period EMA;
+  \item there should be no topping tails;
+  \item entry is confirmed when a candle closes above the previous candle's high, and the trade is
+        entered when price then trades above that confirmation candle's high.
+\end{enumerate}
+The stop-loss is placed at the low of the pullback and the target at twice the risk.
+
+\section{Evaluation Metrics}
+
+For an equity curve $E_0, \dots, E_T$ and a list of closed trades, the platform reports:
+\begin{itemize}
+  \item \textbf{Total return} $E_T/E_0 - 1$ and the compound annual growth rate (CAGR).
+  \item \textbf{Sharpe ratio}: the mean of per-period equity returns divided by their standard
+        deviation, annualized by $\sqrt{252\,b}$ for $b$ bars per trading day.
+  \item \textbf{Maximum drawdown}: $\min_t (E_t - \max_{s \le t} E_s)/\max_{s \le t} E_s$.
+  \item \textbf{Win rate}, \textbf{average trade return} and \textbf{profit factor}, the ratio of
+        gross profit to gross loss; a profit factor below 1 means the strategy lost money.
+  \item The \textbf{R multiple} of each trade: profit per share divided by risk per share.
+\end{itemize}
+
+\section{Backtesting Biases}
+
+Four sources of bias shape the design described in the next chapter:
+\begin{description}
+  \item[Look-ahead bias:] using information not available at decision time, for example selecting
+        stocks by their \emph{closing} gain and then trading them in the morning.
+  \item[Survivorship bias:] testing only on stocks that still exist, which excludes the many small
+        companies that were delisted after collapsing.
+  \item[Data snooping (overfitting):] choosing rules and parameters because they performed well on
+        the same data used to evaluate them.
+  \item[Unrealistic execution:] ignoring commissions, bid--ask spreads, slippage and the order in
+        which prices were reached within a bar.
+\end{description}

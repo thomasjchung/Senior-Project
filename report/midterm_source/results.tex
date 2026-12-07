@@ -1,0 +1,272 @@
+This chapter presents the platform (Section~\ref{sec:platform}), the checks used to validate it
+(Section~\ref{sec:validation}) and the results of the first experiments
+(Sections~\ref{sec:exp-design}--\ref{sec:exp-spy}). Unless stated otherwise, backtests start with
+\$10,000, commit 10\% of available cash to each trade, ignore transaction costs and, for scanner
+strategies, use the Ross Cameron screening criteria of Chapter~\ref{ch:background} with a 30-day
+relative-volume average. All results are stored in the application's run history.
+
+\section{The Platform}
+\label{sec:platform}
+
+Figures~\ref{fig:chart}--\ref{fig:results} show the main screens. Figure~\ref{fig:chart} is the chart
+view opened from a backtest trade: the entry is marked with an arrow and the exit with the trade's
+percentage result. Figure~\ref{fig:scanner} shows a past-date scan with the Ross Cameron preset.
+Figures~\ref{fig:styles} and~\ref{fig:builder} show the strategy builder, and
+Figure~\ref{fig:results} the saved run history.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{chart.png}
+\caption{Chart view of a backtest trade (CDTG, August 19, 2026, 5-minute candles) with a 20-period
+SMA overlay, the RSI pane and the drawing toolbar. The trade was entered at \$5.87 on the break of a
+signal candle's high and exited at its 3{:}1 target of \$7.94 (+35\%). The time axis is in UTC.}
+\label{fig:chart}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{scanner.png}
+\caption{Past-date scan for September 16, 2026 with the Ross Cameron criteria. Two of
+roughly 12,000 stocks qualified at the close.}
+\label{fig:scanner}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{styles.png}
+\caption{Choosing a strategy style. Each card fills in rules that remain fully editable.}
+\label{fig:styles}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{builder.png}
+\caption{The momentum pullback template in the strategy builder: setup rules (one expanded to show
+its parameters), indicator conditions, and entry and risk settings.}
+\label{fig:builder}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{results.png}
+\caption{Results page with the saved run history on the left. Each run keeps its configuration,
+metrics, trades, equity curve and notes.}
+\label{fig:results}
+\end{figure}
+
+\section{Validation}
+\label{sec:validation}
+
+Because every conclusion in this project depends on the correctness of the backtester, I checked
+each component against cases with known answers before running experiments.
+
+\begin{itemize}
+  \item \textbf{Engine regression.} After the engine was restructured to support pattern rules,
+        triggers and setup-based stops, I ran the previous and new versions on eight configurations
+        (four strategies on AAPL daily bars from 2023 to 2025 and on TSLA 5-minute bars in September
+        2026, covering long and short positions, AND/OR logic, crossovers, stops and targets). The
+        trade lists were identical.
+  \item \textbf{Hand-constructed setup.} On a synthetic 13-bar series with a move from \$9.90 to
+        \$12.00 and a pullback to \$11.20 (a 38\% retracement), the confirmed-break trigger entered
+        at \$11.80, the break of the confirmation candle's high, with a stop at the \$11.20 pullback
+        low, and the break-of-high trigger entered one bar earlier at \$11.70, as intended.
+  \item \textbf{Manual trade audit.} I compared individual backtest trades with the underlying
+        1-minute bars. For example, an FTFT trade on September 9, 2026 entered at \$3.21 when price
+        broke the high of a confirmation candle that had closed at \$3.08 above the prior high of
+        \$3.07; the stop was the \$2.80 pullback low, a 27\% retracement of the move, and VWAP and the
+        9 EMA had held for the preceding five closes.
+  \item \textbf{Split correction.} CXAI underwent a 1-for-50 reverse split. Comparing raw prices
+        across the split gives an apparent one-day gain of 4,687\%; the corrected change is $-4.3$\%.
+  \item \textbf{Scanner.} The past-date scan for September 16, 2026 (Figure~\ref{fig:scanner})
+        returns MEDS, up 274.7\% on 70$\times$ relative volume with a 1.46 million share float, and
+        NAMI, up 36.8\% on 6.6$\times$ relative volume, consistent with the daily data.
+  \item \textbf{Indicator bug found.} The original VWAP implementation reset at midnight UTC instead
+        of the start of the New York trading day and failed on data covering a single day. It was
+        rewritten to group by the Eastern-time trading date.
+\end{itemize}
+
+\section{Experiment 1: Formalizing the Momentum Pullback Strategy}
+\label{sec:exp-design}
+
+The first experiment asks how a strategy that is described in words performs once it is made
+precise, and how much the result depends on details the verbal description leaves open (RQ1 and
+RQ2). I backtested the momentum pullback template and fourteen variants on scanner-selected stocks
+from August 1 to October 25, 2026 (59 trading days). Over this period 230 stocks on 334 stock-days
+could have met the screening criteria at some point in the day.
+
+Table~\ref{tab:exp1} reports the results and Figure~\ref{fig:equity} shows selected equity curves.
+``Tuned'' denotes the 5-minute version with the break-of-high trigger and pre-market trading, the
+best combination of the first five rows.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Configuration & Trades & Return & Win \% & Profit factor & Max DD \\
+\midrule
+15Min, as described & 5 & $-4.3\%$ & 40.0 & 0.25 & $-5.8\%$ \\
+5Min, as described & 10 & $-3.5\%$ & 20.0 & 0.61 & $-4.0\%$ \\
+1Min, as described & 47 & $-7.0\%$ & 19.1 & 0.71 & $-13.1\%$ \\
+5Min, break-of-high trigger & 53 & $-0.7\%$ & 32.1 & 0.97 & $-12.2\%$ \\
+5Min, pre-market trading & 11 & $-3.2\%$ & 27.3 & 0.64 & $-3.8\%$ \\
+\midrule
+Tuned (5Min, break + pre-market), 2{:}1 & 87 & $+3.5\%$ & 33.3 & 1.10 & $-11.0\%$ \\
+Tuned, 1.5{:}1 target & 88 & $+3.1\%$ & 38.6 & 1.10 & $-8.2\%$ \\
+Tuned, 3{:}1 target & 82 & $+10.1\%$ & 26.8 & 1.27 & $-10.4\%$ \\
+Tuned, skip stops $>10\%$ away & 74 & $-3.4\%$ & 31.1 & 0.85 & $-8.0\%$ \\
+Tuned, looser scanner (20\%, 3$\times$) & 124 & $+3.0\%$ & 33.9 & 1.07 & $-8.8\%$ \\
+Tuned, without the topping-tail rule & 151 & $-5.2\%$ & 30.5 & 0.93 & $-18.1\%$ \\
+1Min, break + pre-market, stops $\le 10\%$ & 434 & $-28.1\%$ & 26.7 & 0.70 & $-28.7\%$ \\
+\midrule
+Same stocks: VWAP bounce & 264 & $-8.8\%$ & 31.8 & 0.96 & $-32.0\%$ \\
+Same stocks: 20-bar breakout on 2$\times$ volume & 263 & $-27.5\%$ & 25.9 & 0.81 & $-35.3\%$ \\
+Same stocks: Fibonacci 38.2--61.8\% pullback & 285 & $-18.7\%$ & 29.1 & 0.84 & $-27.7\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Momentum pullback variants and alternative rules on scanner-selected stocks,
+August 1 -- October 25, 2026. Max DD is the maximum drawdown.}
+\label{tab:exp1}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\textwidth]{equity_variants.pdf}
+\caption{Equity curves (daily) for selected configurations from Table~\ref{tab:exp1}.}
+\label{fig:equity}
+\end{figure}
+
+Three observations stand out.
+
+\paragraph{The literal strategy almost never trades.} On 15-minute candles the strategy took five
+trades in three months. Table~\ref{tab:funnel} shows why, by counting the bars that survive each
+rule in turn. The confirmation-candle requirement removes over 90\% of otherwise valid setups at
+every timeframe: a candle that closes above the previous high is usually itself the new high, so it
+no longer lies inside a pullback. Details the verbal description leaves open, such as the entry
+trigger, the candle interval and whether pre-market trading is allowed, change the number of trades
+by two orders of magnitude.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Bars remaining after each rule & 15Min & 5Min & 1Min \\
+\midrule
+Stock meets scanner criteria at this bar & 2,880 & 8,421 & 39,646 \\
++ pullback no deeper than 50\% & 267 & 955 & 4,716 \\
++ green volume $\ge$ red volume & 190 & 655 & 3,514 \\
++ closes above VWAP for 5 bars & 154 & 446 & 1,763 \\
++ closes above 9 EMA for 5 bars & 141 & 332 & 1,208 \\
++ no topping tails & 72 & 159 & 716 \\
++ confirmation candle & 6 & 13 & 73 \\
++ next bar breaks its high (entries) & 5 & 10 & 51 \\
+\bottomrule
+\end{tabular}
+\caption{Number of bars passing each rule of the momentum pullback strategy, August 1 -- October 25,
+2026, regular trading hours.}
+\label{tab:funnel}
+\end{table}
+
+\paragraph{The rules matter more than the stock selection.} The three alternative rules applied to
+the same scanner-selected stocks all lost money (profit factors 0.81--0.96), and removing the
+topping-tail filter turned a small profit into a loss with a drawdown of 18\%. Picking ``stocks in
+play'' is therefore not by itself sufficient; whatever edge exists depends on the entry rules.
+
+\paragraph{Performance is fragile.} Every profitable configuration in Table~\ref{tab:exp1} owes its
+profit to a handful of trades. In the 3{:}1 configuration the three largest winners earned \$1,490
+against a total profit of \$1,005; without them the strategy loses \$485. The same holds for the
+2{:}1 (\$1,050 vs.\ \$351), 1.5{:}1 (\$796 vs.\ \$312) and looser-scanner (\$1,100 vs.\ \$304)
+configurations. The monthly results are also inconsistent: the 3{:}1 configuration gained \$658 in
+August, lost \$739 in September and gained \$1,086 in October.
+
+\section{Experiment 2: Out-of-Sample Evaluation}
+\label{sec:exp-holdout}
+
+The configurations in Experiment~1 were chosen by looking at August--October results. To test
+whether the choices generalize (RQ5), I re-ran four of them on January 1 -- July 31, 2026, data
+that played no role in choosing them, using the run history's ``load these settings'' feature. Over
+this period 387 stocks on 708 stock-days could have qualified.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Aug--Oct (development)} & \multicolumn{3}{c}{Jan--Jul (held out)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+Configuration & Trades & Profit factor & Trades & Return & Profit factor \\
+\midrule
+5Min, as described & 10 & 0.61 & 21 & $+11.8\%$ & 2.06 \\
+Tuned, 2{:}1 & 87 & 1.10 & 232 & $+0.6\%$ & 1.01 \\
+Tuned, 3{:}1 & 82 & 1.27 & 220 & $-2.2\%$ & 0.98 \\
+VWAP bounce & 264 & 0.96 & 541 & $-50.8\%$ & 0.83 \\
+\bottomrule
+\end{tabular}
+\caption{Development versus held-out performance.}
+\label{tab:holdout}
+\end{table}
+
+Table~\ref{tab:holdout} and Figure~\ref{fig:monthly} show the result. The best development
+configuration (tuned, 3{:}1) fell from a profit factor of 1.27 to 0.98 on held-out data, and the 2{:}1
+version fell to break-even. Conversely, the literal 5-minute strategy, which the development period
+had ``rejected'', was the best held-out configuration, though with only 21 trades and with \$1,117 of
+its \$1,179 profit coming from three trades. The ranking of configurations did not carry over from
+one period to the other. This is exactly the data-snooping effect described in
+Chapter~\ref{ch:relatedwork}: with a dozen variants evaluated on 59 trading days, the best-looking
+one was largely selected for its luck.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\textwidth]{monthly_pnl.pdf}
+\caption{Monthly profit and loss of the tuned 3{:}1 configuration, January -- October 2026. Only
+the shaded months were used to choose the configuration.}
+\label{fig:monthly}
+\end{figure}
+
+\section{Experiment 3: Strategy Styles on a Broad Index}
+\label{sec:exp-spy}
+
+As a contrast with the small-cap setting, four strategy templates were tested on daily bars of the
+SPDR S\&P 500 ETF (SPY) from January 2021 to October 2026, against buying and holding the ETF
+(Table~\ref{tab:spy}).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Strategy (SPY, daily) & Trades & Return & Win \% & Profit factor & Max DD \\
+\midrule
+20-day breakout on 1.5$\times$ volume & 6 & $+0.2\%$ & 50.0 & 1.48 & $-0.7\%$ \\
+20 EMA bounce above the 50 SMA & 57 & $+0.6\%$ & 33.3 & 1.12 & $-2.3\%$ \\
+MACD momentum with RSI $>50$ & 45 & $+1.3\%$ & 44.4 & 1.49 & $-1.2\%$ \\
+Bullish engulfing & 32 & $-0.5\%$ & 28.1 & 0.85 & $-1.8\%$ \\
+\midrule
+Buy and hold & 1 & $+106.0\%$ & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\caption{Strategy templates on SPY daily bars, January 2021 -- October 2026.}
+\label{tab:spy}
+\end{table}
+
+Because each trade commits only 10\% of capital and the strategies are out of the market most of the
+time, the returns are not directly comparable with buy-and-hold. Even so, scaling the best rule to
+full investment would give a return of roughly 13\%, an order of magnitude below simply holding the
+index. Three of the four rules have profit factors above 1, but over 6 to 57 trades in almost six
+years these differences are not distinguishable from chance. A proper comparison requires
+exposure-adjusted benchmarks, which are part of the plan for the second half of the semester.
+
+\section{Summary of Findings}
+
+\begin{enumerate}
+  \item A strategy described in a few sentences leaves many implementation choices open, and these
+        choices change its behaviour drastically (Table~\ref{tab:funnel}).
+  \item No configuration tested so far shows evidence of a robust edge. Profitable configurations
+        depend on a few large trades and do not hold up on held-out data (Table~\ref{tab:holdout}).
+  \item Fixed-fraction position sizing lets a few trades with very wide stops dominate the results.
+        In the VWAP-bounce strategy, whose stop is the low of the signal candle, a single 5-minute
+        candle on these stocks can span half of the price, so individual trades returned between
+        $-56\%$ and $+157\%$. Risk-based sizing and realistic
+        costs are needed before drawing conclusions about these stocks.
+\end{enumerate}

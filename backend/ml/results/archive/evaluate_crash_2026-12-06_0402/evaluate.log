@@ -1,0 +1,10 @@
+04:02:56 INFO LOCKBOX 2026-09-01..2026-11-12 (52 trading days)
+04:02:56 INFO loading scanner universe 2026-09-01..2026-11-12 (first time: downloads intraday bars and floats)
+04:06:38 INFO   239 candidate stock-days, 238 sessions (222s)
+04:06:39 INFO   Base (midterm tuned)         {'trades': 62, 'mean_r': -0.131, 'profit_factor': 0.84, 'return_pct': -5.53}
+04:06:40 INFO   Base, no costs               {'trades': 62, 'mean_r': 0.161, 'profit_factor': 1.07, 'return_pct': 2.17}
+04:06:40 INFO   Optimized (TPE on DEV)       {'trades': 12, 'mean_r': -0.482, 'profit_factor': 0.45, 'return_pct': -5.69}
+04:06:41 INFO   Candidate 1: fixed, signals 400-1330, break_high {'trades': 32, 'mean_r': 0.086, 'profit_factor': 1.06, 'return_pct': 1.11}
+04:06:42 INFO   Candidate 2: fixed + 04:00-13:30, exit on close below VWAP | hot market: gappers over prior 10 days above their running median {'trades': 8, 'mean_r': -0.524, 'profit_factor': 0.45, 'return_pct': -3.94}
+04:06:43 INFO   Candidate 3: opening range breakout 30min, stop at range mid, 2.0R | hot market: gappers over prior 10 days above their running median {'trades': 11, 'mean_r': 0.1, 'profit_factor': 1.15, 'return_pct': 0.99}
+04:06:43 INFO loading scanner universe 2026-09-01..2026-11-12 (first time: downloads intraday bars and floats)

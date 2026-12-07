@@ -30,3 +30,11 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Offline ML: cached sessions and large intermediates (the results/*.json are small and kept)
+backend/ml/cache/
+backend/ml/results/*.csv
+backend/ml/results/*.pkl
+backend/ml/results/*.log
+backend/ml/results/*.out
+backend/ml/results/*.tmp

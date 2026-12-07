@@ -1,0 +1,76 @@
+\section{Motivation}
+
+Technical trading strategies make trading decisions from the price and volume history of an asset
+alone: a candlestick that closes near the top of its range, a price that ``bounces'' off a moving
+average, an indicator such as the Relative Strength Index (RSI) crossing a threshold. These
+strategies are promoted heavily on YouTube, social media and trading-education platforms, usually
+by showing a handful of trades in which the rule worked well. What is rarely shown is how the same
+rule performs across every situation in which it would have fired.
+
+Judging such claims is hard for three reasons. First, there is \emph{selection}: the examples shown
+are chosen after the fact. Second, there is \emph{data snooping}: when many rules and parameter
+values are tried on the same history, some will look profitable purely by chance
+\cite{white2000reality,sullivan1999datasnooping}. Third, there are subtle \emph{implementation biases}
+in backtests, such as using information that was not yet available at the time of a trade
+(look-ahead bias) or testing only on companies that still exist today (survivorship bias)
+\cite{bailey2014pseudo}. A strategy that seems to work can owe its success entirely to these
+effects.
+
+\section{Research Questions}
+
+This project, as set out in the proposal, investigates the following questions:
+\begin{enumerate}[label=\textbf{RQ\arabic*.}, leftmargin=*]
+  \item Do selected candlestick and technical trading strategies outperform appropriate baseline
+        strategies when evaluated consistently on historical data?
+  \item How sensitive are these strategies to the exact numerical thresholds in their rules?
+  \item Can supervised machine learning identify features and combinations of signals that
+        distinguish more successful trading opportunities from less successful ones?
+  \item Can systematic parameter optimization improve predefined strategies while maintaining
+        out-of-sample performance?
+  \item Do any improvements found during development persist on data that was not used for
+        training or optimization?
+\end{enumerate}
+
+\section{Summary of Progress}
+
+The first half of the semester was devoted to the platform on which all experiments depend,
+together with a first set of baseline experiments. Relative to the proposal's timeline
+(application foundation in weeks 4--5, baseline strategies in weeks 6--7, progress milestone in
+week 8), these milestones are complete. The main achievements are:
+
+\begin{itemize}
+  \item \textbf{An interactive web application} (Figure~\ref{fig:chart}) for charting historical
+        candlestick data at intervals from one minute to one day, with user-configurable indicator
+        overlays (SMA, EMA, Bollinger Bands), indicator panes (RSI, MACD, Stochastic, volume) and
+        drawing tools (horizontal support/resistance lines, trend lines and Fibonacci retracements).
+  \item \textbf{A backtesting engine} supporting long and short positions, indicator-based entry and
+        exit conditions, percentage or setup-based stop-losses, fixed or reward-to-risk take-profit
+        targets, end-of-day exits and trade-by-trade records with standardized metrics.
+  \item \textbf{A library of composable pattern rules} (pullback depth, relative candle volume,
+        holding above VWAP or a moving average, topping tails, breakouts, volume spikes, candlestick
+        patterns, moving-average and support bounces) and \textbf{eight strategy templates},
+        modelled on the families of technical strategies most often promoted online.
+  \item \textbf{A whole-market stock scanner and point-in-time universe backtester.} Strategies
+        that trade ``whatever stock is moving today'' cannot be tested on a single ticker. The
+        platform stores daily data for about 12,000 listed and delisted U.S. stocks, corrects for
+        stock splits, and re-checks screening criteria on every intraday bar using only data
+        available at that bar.
+  \item \textbf{Saved, reproducible experiments.} Every backtest is stored with its full
+        configuration, results and free-text notes, so any result can be inspected or re-run later.
+  \item \textbf{A first empirical study} of a popular small-cap momentum strategy (24 backtests),
+        including a held-out evaluation that shows the best-looking configuration does not
+        generalize (Chapter~\ref{ch:results}).
+\end{itemize}
+
+The supervised learning and parameter optimization components (RQ3 and RQ4) are scheduled for the
+second half of the semester and have not yet started; Chapter~\ref{ch:conclusion} describes the
+plan.
+
+\section{Report Outline}
+
+Chapter~\ref{ch:background} introduces the market-data and trading concepts needed to follow the
+rest of the report. Chapter~\ref{ch:methodology} describes the design and implementation of the
+platform. Chapter~\ref{ch:results} presents validation of the platform and the results of the
+first experiments. Chapter~\ref{ch:relatedwork} reviews related literature,
+Chapter~\ref{ch:conclusion} discusses the findings, challenges and the plan for the remainder of
+the semester, and Chapter~\ref{ch:futurework} lists possible extensions.
