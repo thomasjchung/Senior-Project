@@ -1,0 +1,87 @@
+\section{Profitability of Technical Analysis}
+
+Academic interest in whether technical rules predict returns goes back decades. Brock, Lakonishok
+and LeBaron \cite{brock1992simple} tested moving-average and trading-range breakout rules on more than
+ninety years of Dow Jones data and found that buy signals were followed by higher returns than sell
+signals, a result that encouraged much later work. Park and Irwin \cite{park2007technical} surveyed
+this literature and found that many studies report profits, especially for older data and in
+futures and currency markets, but that a large share suffer from problems in testing procedures,
+including data snooping, ex post selection of rules and inadequate treatment of transaction costs.
+
+Lo, Mamaysky and Wang \cite{lo2000foundations} addressed a different gap: chart patterns such as
+head-and-shoulders are usually identified visually, which makes them hard to test. They proposed
+kernel regression to detect such patterns algorithmically and found that several patterns carried
+some incremental information. This project faces the same problem in a modern setting, turning
+strategies that traders describe informally into precise rules, and Experiment~1 shows how many
+decisions that formalization requires.
+
+\section{Data Snooping and Backtest Overfitting}
+
+When many rules are tried on the same data, the best one will look good by chance. White
+\cite{white2000reality} proposed the Reality Check, a bootstrap test of whether the best of many
+models genuinely beats a benchmark. Sullivan, Timmermann and White \cite{sullivan1999datasnooping}
+applied it to roughly 8,000 technical rules and found that the apparent superiority of the best rules
+on the original Dow Jones sample did not carry over to later data. Hsu and Kuan
+\cite{hsu2005reexamining} applied the same check across several U.S.\ indices, finding significant
+rules for younger markets such as the NASDAQ Composite and Russell 2000 but not for the Dow Jones
+Industrial Average or the S\&P 500, and showing that combinations of rules can behave differently
+from individual rules.
+
+The same concern applies beyond trading rules. Harvey, Liu and Zhu \cite{harvey2016cross} argued that,
+given the hundreds of factors tested in the asset-pricing literature, much higher significance
+thresholds are needed. Bailey et al.\ \cite{bailey2014pseudo} showed that, with enough strategy
+variants, a backtest with an impressive Sharpe ratio can be found on random data, and that such
+overfitted strategies tend to perform \emph{worse} than average out of sample. Experiment~2 in this
+report is a small-scale instance of this effect: the configuration selected on development data
+was among the weakest on held-out data.
+
+\section{Optimizing Strategy Parameters}
+
+Macedo \cite{macedo2018inquiry} studied technical-analysis systems tuned with genetic and
+multi-objective evolutionary algorithms and found that their usefulness varies by market and often
+weakens once realistic trading costs are included. For the parameter optimization planned in this
+project, random search is a strong baseline that is more efficient than grid search in
+high-dimensional spaces \cite{bergstra2012random}, and frameworks such as Optuna
+\cite{akiba2019optuna} provide Bayesian optimization with early stopping. The lesson of the
+data-snooping literature is that the optimization itself must be validated, for example with
+walk-forward evaluation and a held-out period.
+
+\section{Machine Learning with Technical Features}
+
+Kanat \cite{kanat2023validity} applied machine-learning methods with technical indicators to Bitcoin
+price forecasting and reported that combinations of indicators predicted better than individual
+ones, while cautioning that prediction error remains and profitability is not guaranteed.
+L\'opez de Prado \cite{lopezdeprado2018advances} describes methods designed specifically for
+financial machine learning, two of which shape the plan for this project: \emph{meta-labeling},
+in which a secondary model predicts whether the signal of a primary rule-based strategy will
+succeed, and \emph{purged cross-validation}, which removes training samples whose outcome overlaps
+the test period to prevent leakage. Meta-labeling matches the proposal's first machine-learning
+question (RQ3) closely: rather than predicting prices, the model decides which of a strategy's
+signals to take. Gradient-boosted trees \cite{chen2016xgboost} are a natural model for the tabular
+features involved.
+
+\section{Retail Day Trading}
+
+The strategies studied here are promoted mainly to retail day traders. Chague, De-Losso and
+Giovannetti \cite{chague2019daytrading} followed every individual who day-traded Brazilian equity
+futures for at least 300 days between 2013 and 2015 and found that the vast majority lost money and
+only about 1\% earned more than the Brazilian minimum wage. The Ross Cameron strategy studied in
+Chapter~\ref{ch:results} is described in his own educational material \cite{cameron2015daytrade};
+as far as I am aware, no independent, systematic backtest of it has been published, which is part
+of the motivation for this project.
+
+\section{Practitioner Sources}
+
+Practitioner reviews, such as one published on TradingView \cite{edgetools2025empirical},
+summarize the mixed evidence on technical indicators and emphasize transaction costs, overfitting,
+survivorship bias and look-ahead bias as the main pitfalls of backtesting. Since this is not a
+peer-reviewed source, it is used only as supplementary context.
+
+\section{Position of This Project}
+
+Most academic studies evaluate a fixed set of rules on daily data for broad indices. This project
+differs in three ways: it targets intraday strategies on small, fast-moving stocks, where survivorship
+and look-ahead biases are most severe and where most retail promotion is aimed; it implements a
+point-in-time universe so that ``trade whatever is moving'' strategies can be tested honestly; and it
+provides an interactive platform in which a user can formalize a strategy, inspect every trade on the
+chart and keep a record of every experiment.

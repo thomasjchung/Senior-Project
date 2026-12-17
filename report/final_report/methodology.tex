@@ -1,0 +1,515 @@
+This chapter describes the design of the \emph{Signal or Noise} platform. The guiding principle is
+that a backtest should only ever know what a trader could have known at the moment of each
+decision, and that every result should be reproducible from a stored description of the strategy.
+
+\section{System Architecture}
+
+The platform is a client--server web application (Figure~\ref{fig:architecture}). The backend is
+written in Python (Flask, pandas and NumPy) and exposes a JSON REST API. The frontend is a
+single-page application written in TypeScript with React, using the TradingView
+\texttt{lightweight-charts} library \cite{lightweightcharts} for charts, Zustand for client
+state and TanStack Query for server state. Market data comes from the Alpaca Markets data API
+\cite{alpaca}; float data comes from Yahoo Finance via the \texttt{yfinance} package. Two SQLite
+databases store a cache of chart data, saved strategies and saved backtest runs, and a separate
+whole-market database used by the scanner.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, align=center, minimum height=10mm, text width=27mm, font=\small},
+  store/.style={draw, align=center, minimum height=10mm, text width=33mm, font=\small, fill=gray!10},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+  % Frontend
+  \node[box] (chart) at (0,0) {Chart \&\\ drawing tools};
+  \node[box] (scan) at (3.4,0) {Scanner};
+  \node[box] (strat) at (6.8,0) {Strategy\\ builder};
+  \node[box] (res) at (10.2,0) {Results \&\\ run history};
+  \node[font=\small\bfseries, anchor=south west] at (-1.5,0.65) {Frontend (React / TypeScript)};
+  % API
+  \node[draw, rounded corners, minimum height=9mm, minimum width=129mm, font=\small] (api) at (5.1,-2) {REST API (Flask, JSON over HTTP)};
+  % Backend services
+  \node[box] (eng) at (0,-4) {Backtest engine\\ \& pattern rules};
+  \node[box] (ind) at (3.4,-4) {Indicator\\ engine};
+  \node[box] (univ) at (6.8,-4) {Point-in-time\\ universe};
+  \node[box] (scanb) at (10.2,-4) {Scanner \&\\ history sync};
+  \node[font=\small\bfseries, anchor=north west] at (-1.5,-4.7) {Backend (Python)};
+  % Storage and external services
+  \node[store] (db) at (1.9,-6.6) {database.db\\ \footnotesize bar cache, strategies, runs};
+  \node[store] (mdb) at (8.3,-6.6) {market.db\\ \footnotesize all-market bars, splits, floats};
+  \node[box, text width=33mm] (alp) at (5.1,-8.6) {Alpaca Markets API\\ \footnotesize SIP / IEX; Yahoo Finance};
+  % Arrows
+  \foreach \n in {chart,scan,strat,res} \draw[arr, <->] (\n.south) -- (\n.south |- api.north);
+  \foreach \n in {eng,ind,univ,scanb} \draw[arr] (\n.north |- api.south) -- (\n.north);
+  \draw[arr] (eng) -- (ind);
+  \draw[arr] (univ) -- (scanb);
+  \draw[arr, <->] (ind.south) -- (db.north -| ind.south);
+  \draw[arr, <->] (univ.south) -- (mdb.north -| univ.south);
+  \draw[arr] (alp.west) -| (db.south);
+  \draw[arr] (alp.east) -| (mdb.south);
+\end{tikzpicture}
+\caption{Architecture of the platform.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Market Data Layer}
+
+\paragraph{Chart data.} For a single symbol, bars are fetched from Alpaca (split-adjusted, IEX feed)
+and cached in SQLite together with the time ranges already requested, so that weekends, holidays and
+overnight gaps are not re-requested. When a chart is loaded, 500 additional bars before the visible
+range are fetched so that every indicator is fully ``warmed up'' at the first visible bar.
+
+\paragraph{Whole-market history.} Screening every stock on every past day requires a different data
+set. A background job downloads daily bars for every listed and delisted U.S.\ stock (excluding OTC
+securities, warrants, units and rights) from the consolidated SIP feed. The work is split into
+month~$\times$~1,000-symbol requests executed by six parallel workers, at roughly one minute per
+month of history; a month is marked as complete only when all of its requests have succeeded, so
+an interrupted download never leaves silent gaps. The database currently holds 2.7 million daily
+bars for 12,068 symbols from November 2025 to October 2026, 1,294 split events, cached intraday bars
+for 584 symbols and float values for 1,138 symbols (278\,MB).
+
+\paragraph{Unadjusted prices and split correction.} Because screening rules such as ``price between
+\$3 and \$20'' refer to the price a trader actually saw, the whole-market database stores
+\emph{unadjusted} prices and records split events separately. Let $F(d)$ be the cumulative product of
+split ratios (new shares per old share) with ex-dates on or before day $d$. The previous close and the
+average volume used on day $d$ are expressed in day-$d$ shares:
+\begin{equation}
+  \tilde c_{d-1} = c_{d-1}\,\frac{F(d-1)}{F(d)}, \qquad
+  \bar V_d = F(d)\cdot\frac{1}{N}\sum_{j=1}^{N} \frac{V_{d-j}}{F(d-j)},
+\end{equation}
+where $N$ is the averaging window. Without this correction, a 1-for-50 reverse split would appear
+as a 4,700\% one-day gain (Section~\ref{sec:validation}). Reverse splits are common among the small
+stocks this project studies: Alpaca reports roughly 1,200 per year.
+
+\section{Indicator Engine}
+
+Indicators are computed with vectorized pandas operations and stored as columns named
+deterministically from the indicator and its parameters (for example \texttt{EMA\_9} or
+\texttt{BB\_UPPER\_20\_2.0}), so the same indicator is never computed twice and conditions can refer
+to it by name. VWAP is computed per New York trading day,
+\(\mathrm{VWAP}=\mathrm{cumsum}(p\,v)/\mathrm{cumsum}(v)\) grouped by date. Indicator \emph{conditions}
+compare an indicator with a constant or with the price (\texttt{>}, \texttt{<}, crosses above,
+crosses below, price above, price crosses above, \ldots) and are combined with AND or OR. They are
+evaluated for all bars at once into boolean masks.
+
+Figure~\ref{fig:chart} shows the chart view where indicators are displayed: overlays such as
+moving averages are drawn on the price, oscillators such as RSI in panes below it, and backtest
+trades are marked where they were entered and exited.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{chart.png}
+\caption{Chart view of a backtest trade (CDTG, August 19, 2026, 5-minute candles) with a 20-period
+SMA overlay, the RSI pane and the drawing toolbar. The trade was entered at \$5.87 on the break of a
+signal candle's high and exited at its 3{:}1 target of \$7.94 (+35\%). The time axis is in UTC.}
+\label{fig:chart}
+\end{figure}
+
+\section{Strategy Representation}
+
+A strategy is a JSON document (Appendix~\ref{ch:appendices}) with six parts:
+\begin{enumerate}
+  \item the \textbf{universe}: the chart's symbol, or ``scanner matches'' with screening criteria;
+  \item \textbf{setup rules}: pattern rules that must all hold on the \emph{signal candle};
+  \item \textbf{indicator conditions} for entry and exit;
+  \item the \textbf{entry trigger};
+  \item \textbf{risk settings}: stop type, take-profit, maximum stop distance and end-of-day exit;
+  \item \textbf{position settings}: direction and position size as a percentage of available cash.
+\end{enumerate}
+The frontend offers eight \emph{style templates} that fill in these parts for a family of strategies
+(momentum pullback, breakout, Fibonacci retracement, support and resistance, dynamic support,
+candlestick pattern, indicator momentum, and an empty template), shown in
+Figure~\ref{fig:styles}. Every field remains editable in the strategy builder
+(Figure~\ref{fig:builder}).
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{styles.png}
+\caption{Choosing a strategy style. Each card fills in rules that remain fully editable.}
+\label{fig:styles}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{builder.png}
+\caption{The momentum pullback template in the strategy builder: setup rules (one expanded to show
+its parameters), indicator conditions, and entry and risk settings.}
+\label{fig:builder}
+\end{figure}
+
+\subsection{Pattern rules}
+
+Each rule is a vectorized function from the bar history to a boolean per bar, evaluated only on
+completed candles. Table~\ref{tab:rules} lists the nine rules. The most important for the case
+study is the \emph{pullback} rule. For bar $t$ and a look-back window $W=\{t-L+1,\dots,t\}$, let
+$h = \arg\max_{s\in W} \mathrm{high}_s$ be the most recent bar at the swing high $H$, let
+$L_0 = \min_{s \in W, s \le h} \mathrm{low}_s$ be the start of the move up and
+$P = \min_{h < s \le t} \mathrm{low}_s$ the pullback low. The rule holds when
+\begin{equation}
+  \rho_{\min} \le \frac{H - P}{H - L_0} \le \rho_{\max}, \qquad
+  b_{\min} \le t - h \le b_{\max}, \qquad
+  \frac{H - L_0}{L_0} \ge m,
+\end{equation}
+that is, when the retracement, the length of the pullback in bars and the size of the move up are
+all within bounds. Ross Cameron's 50\% rule corresponds to $\rho_{\max} = 0.5$; a Fibonacci
+retracement strategy corresponds to $\rho \in [0.382, 0.618]$. The rule also exposes $P$ as the
+stop-loss level for a ``pullback low'' stop. It is implemented with NumPy sliding-window views, so
+the cost is linear in the number of bars for a fixed window.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Rule & Holds on the signal candle when \ldots \\
+\midrule
+Pullback holds the move & the pullback retraces between $\rho_{\min}$ and $\rho_{\max}$ of the prior move (above) \\
+Green volume outweighs red & average volume of green candles $\ge$ ratio $\times$ average of red candles over $N$ bars \\
+Holds above a line & the close (or low) is above VWAP / EMA / SMA for each of the last $N$ bars \\
+No topping tails & no candle in the last $N$ bars has an upper wick above a set share of its range \\
+Breakout & the close exceeds the highest high of the previous $N$ bars \\
+Volume spike & volume $\ge$ multiple $\times$ the average of the previous $N$ bars \\
+Candlestick pattern & a bullish engulfing, hammer or three-rising-candles pattern forms \\
+Bounces off a line & the low comes within a tolerance of VWAP / EMA / SMA and the candle closes green above it \\
+Bounces off support & the low comes within a tolerance of the lowest low of the previous $N$ bars and the candle closes green \\
+\bottomrule
+\end{tabularx}
+\caption{Pattern rules available in the strategy builder. All are long setups.}
+\label{tab:rules}
+\end{table}
+
+\subsection{Entry triggers and fills}
+
+A bar is a \emph{signal candle} when the indicator conditions and every pattern rule hold. Three
+triggers turn signals into trades:
+\begin{description}
+  \item[Close:] buy at the signal candle's close.
+  \item[Break of high:] on the next bar, if its high exceeds the signal candle's high $h_{t}$, buy at
+        $\max(\mathrm{open}_{t+1}, h_{t})$, which models a buy-stop order that fills at the open
+        when price gaps above the level.
+  \item[Confirmed break:] as above, but the signal candle must also close above the previous
+        candle's high. This is the confirmation-candle entry described in the background chapter.
+\end{description}
+Because a break-of-high entry fills \emph{during} a bar, the engine does not know whether that
+bar's low came before or after the fill. It takes the conservative view: if the entry bar also
+reaches the stop, the trade is counted as stopped out.
+
+\section{Backtest Engine}
+
+The engine processes bars in time order with a small \texttt{Book} object that holds cash, the open
+position and the list of closed trades. On each bar it (1) checks the stop-loss and take-profit
+against the bar's low and high, (2) evaluates exit conditions and the end-of-day rule, and (3) opens
+a position if the bar carries an entry signal and the book is flat. Stops are either a fixed
+percentage from the entry, the pullback low $P$, or the signal candle's low; a reward-to-risk target
+of $k$ places the take-profit at $\mathrm{entry} + k(\mathrm{entry} - \mathrm{stop})$. Setups whose
+stop lies more than a chosen percentage below the entry can be skipped. Each closed trade records
+its R multiple.
+
+When the engine was restructured to support these features, I verified that the rewritten engine
+reproduces the previous version's trades exactly on eight configurations covering long and short
+positions, stops and targets, AND/OR logic and crossover operators (Section~\ref{sec:validation}).
+
+\section{Scanner and Point-in-Time Universe Backtests}
+\label{sec:universe}
+
+The scanner (Figure~\ref{fig:scanner}) finds stocks that meet user-defined criteria: minimum and
+maximum price, minimum percentage change from the previous close, minimum relative volume, minimum
+volume and maximum float. Criteria presets include Ross Cameron's, but it is one option rather than
+the default. A \emph{live} mode checks Alpaca's list of the day's top gainers; a \emph{past date} mode
+evaluates every stock at the close of a chosen day from the whole-market database.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{scanner.png}
+\caption{Past-date scan for September 16, 2026 with the Ross Cameron criteria. Two of
+roughly 12,000 stocks qualified at the close.}
+\label{fig:scanner}
+\end{figure}
+
+Testing a strategy on scanner matches must avoid look-ahead bias: a stock that closed up 40\% may
+have been up only 5\% at 10\,a.m. The universe backtester therefore works in two stages.
+\begin{enumerate}
+  \item \textbf{Daily prefilter.} From the daily bars it selects the (stock, day) pairs that
+        \emph{could} have qualified at some point that day, using the most favourable value of each
+        criterion (for example the day's high instead of its close). This yields a superset of the
+        true candidates and keeps the intraday download small.
+  \item \textbf{Per-bar gate.} For each candidate day it loads intraday bars from 4:00\,a.m.\ to
+        8:00\,p.m.\ (cached after the first download) and, at every bar $t$, recomputes the
+        criteria from data available at $t$ only: the price at $t$, the change from the
+        split-corrected previous close, and the relative volume
+        \(\mathrm{RV}_t = \sum_{s \le t} v_s \,/\, \bar V_d\), where the sum runs over the day's bars
+        from 4:00\,a.m. A bar may be a signal candle only if the stock qualifies at that bar.
+\end{enumerate}
+All candidate bars across all stocks are then merged into one time-ordered stream (ties broken in
+favour of the stronger mover), and a single book trades them with at most one position at a time,
+closing every position by the end of its day. Float is the one criterion that cannot be evaluated
+point-in-time, because only current float values are available; stocks whose float is unknown
+(often delisted ones) are excluded unless the user chooses otherwise.
+
+\section{Run History}
+
+Every backtest request is stored in a \texttt{backtest\_runs} table together with the complete
+strategy configuration, symbol, timeframe, date range, capital, metrics, the full trade list and
+equity curve, and optional notes. The Results page (Figure~\ref{fig:results}) lists all runs, and a
+\emph{Settings \& notes} view (Figure~\ref{fig:settings}) reconstructs every setting used. One
+click loads a past run's settings back into the strategy editor so that it can be re-run on a
+different period, which is how the held-out evaluation of Experiment~2
+(Section~\ref{sec:exp-holdout}) was performed.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{results.png}
+\caption{Results page with the saved run history on the left. Each run keeps its configuration,
+metrics, trades, equity curve and notes.}
+\label{fig:results}
+\end{figure}
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{settings.png}
+\caption{The \emph{Settings \& notes} view of a saved run, reconstructing every setting used.}
+\label{fig:settings}
+\end{figure}
+
+\section{Transaction Costs and Position Sizing}
+\label{sec:costs}
+
+The first experiments (Experiments 1--3 in Stage~1) ignored costs and committed a fixed 10\% of
+cash to every trade. Both choices flatter small-cap strategies, so the engine gained two options
+that are switched on in every later experiment.
+
+\paragraph{Slippage and commissions.} Each fill moves against the trade by
+\begin{equation}
+  \text{slippage per share} = \max(\beta \cdot p,\; c), \qquad \beta = 10\text{ bps},\; c = \$0.02,
+\end{equation}
+where $p$ is the fill price, which approximates half of a typical bid--ask spread for \$3--\$20
+stocks. Alpaca charges no commission, so the commission per share is zero. A trade's R multiple is
+computed from the net profit, so costs are expressed in the same unit as the strategy's risk.
+
+\paragraph{Risk-based sizing.} A position is sized so that hitting the stop loses at most 1\% of
+equity, capped at 25\% of available cash:
+\begin{equation}
+  \text{shares} = \min\!\left(\frac{0.01 \cdot E}{\text{entry} - \text{stop}},\;
+  \frac{0.25 \cdot \text{cash}}{\text{entry}}\right).
+\end{equation}
+This stops a few trades with very wide stops from dominating the results, which was one of the
+findings of Experiment~1 (Section~\ref{sec:exp-design}).
+
+\paragraph{Minimum stop distance.} The first development run found signals whose stop sat a cent
+or two below the entry. With a 2-cent slippage per fill, costs alone then exceed the planned risk,
+and single trades lost hundreds of R, which swamped every R statistic. Setups whose stop is less
+than a chosen percentage below the entry can therefore be skipped (\texttt{min\_risk\_pct}). It is
+set to 1\% for the meta-labeling strategy and searched by the optimizer.
+
+With costs and sizing switched off, re-running eight saved runs reproduced their trades and metrics
+exactly, so the change does not alter earlier results.
+
+\section{Experiment Pipeline for Stages 2 and 3}
+\label{sec:pipeline}
+
+The experiments of Stages~2 and~3 (RQ2--RQ5) run offline, outside the web application, as a
+sequence of Python scripts in \texttt{backend/ml/} that reuse the backtest engine and the
+point-in-time scanner universe. Each script writes its results as JSON, which a read-only
+\emph{ML} tab in the application displays. All settings live in one configuration file. This
+section describes how each experiment is set up; Chapter~\ref{ch:results} gives an overview of
+all of them and their results.
+
+\subsection{Periods}
+
+Figure~\ref{fig:periods} shows which part of 2026 each experiment uses.
+
+\begin{description}
+  \item[Development (DEV):] January 1 -- August 31, 2026. Every choice that involves looking at
+        results, including the search over interpretations, model training, thresholds and
+        strategy exploration, uses only this period.
+  \item[Lockbox:] September 1 -- November 12, 2026 (52 trading days). Evaluated once, after every
+        choice had been frozen.
+\end{description}
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}[x=1.1cm, y=0.75cm, font=\small,
+  bar/.style={draw, minimum height=5mm, inner sep=0pt, anchor=west},
+  lab/.style={anchor=east, align=right, font=\footnotesize}]
+  % month ticks: month m starts at x = m-1
+  \foreach \m/\n in {1/Jan,2/Feb,3/Mar,4/Apr,5/May,6/Jun,7/Jul,8/Aug,9/Sep,10/Oct,11/Nov}
+    {\draw[gray!60] (\m-1,0.4) -- (\m-1,-5.4);
+     \node[font=\footnotesize, anchor=south] at (\m-0.5,0.4) {\n};}
+  \draw[gray!60] (10.4,0.4) -- (10.4,-5.4);
+  % Experiment 1 and 2
+  \node[lab] at (-0.2,0) {Exp.\ 1 (design)};
+  \fill[orange!35] (7,-0.25) rectangle (9.8,0.25); \draw (7,-0.25) rectangle (9.8,0.25);
+  \node[lab] at (-0.2,-1) {Exp.\ 2 (held out)};
+  \fill[blue!20] (0,-1.25) rectangle (7,-0.75); \draw (0,-1.25) rectangle (7,-0.75);
+  % DEV halves
+  \node[lab] at (-0.2,-2) {Stages 2--3: DEV};
+  \fill[gray!20] (0,-2.25) rectangle (4,-1.75); \draw (0,-2.25) rectangle (4,-1.75);
+  \fill[gray!35] (4,-2.25) rectangle (8,-1.75); \draw (4,-2.25) rectangle (8,-1.75);
+  \node[font=\footnotesize] at (2,-2) {first half};
+  \node[font=\footnotesize] at (6,-2) {second half};
+  % walk-forward
+  \node[lab] at (-0.2,-3.5) {Walk-forward\\ (Exp.\ 8)};
+  \foreach \m [count=\i] in {3,4,5,6,7} {
+    \pgfmathsetmacro{\yy}{-2.85-0.27*\i}
+    \fill[gray!20] (0,\yy-0.1) rectangle (\m,\yy+0.1);
+    \fill[blue!45] (\m,\yy-0.1) rectangle (\m+1,\yy+0.1);
+  }
+  % lockbox
+  \node[lab] at (-0.2,-5) {Lockbox};
+  \fill[red!30] (8,-5.25) rectangle (10.4,-4.75); \draw (8,-5.25) rectangle (10.4,-4.75);
+  % legend for walk-forward
+  \fill[gray!20] (0,-6.1) rectangle (0.4,-5.9); \node[anchor=west, font=\footnotesize] at (0.45,-6) {search};
+  \fill[blue!45] (2,-6.1) rectangle (2.4,-5.9); \node[anchor=west, font=\footnotesize] at (2.45,-6) {trade the winner};
+\end{tikzpicture}
+\caption{Periods of 2026 used by each experiment. Experiment~1 chose the baseline interpretation
+while looking at August--October, which overlaps the lockbox; everything in Stages~2 and~3 uses
+only DEV. In the walk-forward test, parameters are searched on all earlier DEV months and traded
+on the next month.}
+\label{fig:periods}
+\end{figure}
+
+The baseline interpretation was chosen in Experiment~1 while looking at August--October 2026,
+which overlaps the first half of the lockbox. Its lockbox result is therefore not fully out of
+sample; the search over interpretations, the machine-learning model and the optimizer never saw
+the lockbox.
+
+\subsection{Strategies}
+
+\paragraph{Baseline interpretation.} The reading of Cameron's rules that I consider the most
+plausible among those that trade often enough to evaluate, chosen in Experiment~1 (``Tuned'':
+5-minute bars, break-of-high entry, pre-market trading allowed, 2:1 target), on the Ross Cameron
+scanner criteria, now with costs and risk-based sizing. Every later experiment starts from it.
+
+\paragraph{Primary strategy for meta-labeling.} A model needs many examples, so meta-labeling uses
+a relaxed, high-recall version of the baseline: a looser scanner (a gain of at least 20\% and
+$3\times$ relative volume instead of 30\% and $5\times$), only the core pullback rule (a
+retracement of at most 60\% within 8 bars), and a 1\% minimum stop distance. The filters that were
+dropped (green volume, VWAP and EMA holds, topping tails) become features, so the model can learn
+whether they help instead of having them hard-coded.
+
+\subsection{Stage 2: Searching Interpretations of the Rules}
+
+Fourteen parameters of the baseline are searched. Twelve are the thresholds of Cameron's own rules,
+the numbers his words leave open: the retracement limit, minimum move, pullback length and
+look-back (``a shallow pullback after a sharp move''), the green-volume ratio, the number of bars
+held above VWAP and the 9 EMA, the topping-tail limit, the reward-to-risk target, the maximum stop
+distance and the entry trigger (``a confirmation candle''). The remaining two, the minimum stop
+distance and the earliest and latest time a signal may fire, are practical choices his description
+does not address. Every rule stays in place; only its reading changes. The objective is the
+$t$-statistic of per-trade net R, with at least 30 trades.
+
+Two analyses use this space. A one-at-a-time \emph{sensitivity sweep} varies each parameter around
+its baseline value (RQ2). A 120-trial search on all of DEV with the Tree-structured Parzen
+Estimator (TPE), a Bayesian sampler from Optuna \cite{akiba2019optuna}, looks for the best
+interpretation; the baseline is always the first trial. Because the best of 120 tries will look
+good by chance, White's Reality Check is run over the daily results of all 120 trials.
+
+\subsection{Stage 3: Relaxing the Rules}
+
+After no interpretation of the rules showed an edge, I relaxed them on DEV: fixes for tight
+stops and late-day signals, alternative exit rules, other setups (such as an opening-range
+breakout and a liquidity sweep), narrower universes and market-regime filters. To keep this honest,
+every variant is recorded in an \emph{exploration ledger}, including those that failed, and reported
+separately on the two halves of DEV (January--April and May--August). A promotion rule was fixed
+before any variant was run: a positive mean R in both halves, at least 25 trades in each, and a
+full-DEV $t$-statistic above 1. White's Reality Check is run over the whole ledger.
+
+\subsection{Stage 3: Walk-Forward Optimization}
+
+The 120-trial search asks whether a good interpretation \emph{exists} in hindsight. A trader would
+instead have to optimize on the past and trade the result in the future. To test that procedure,
+the search is run walk-forward: for each month from April to August, 40 trials are searched on all
+earlier DEV months and the winner is traded on the unseen month (Figure~\ref{fig:periods}). Two
+samplers are compared with the same budget, TPE and random search \cite{bergstra2012random}, to see
+whether Bayesian optimization helps.
+
+\subsection{Stage 3: Meta-Labeling}
+
+Figure~\ref{fig:metalabel} shows how the meta-labeling filter turns signals into trades.
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}[font=\small,
+  box/.style={draw, rounded corners, align=center, minimum height=12mm, text width=29mm},
+  lbl/.style={font=\footnotesize, fill=white, inner sep=1pt},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+  \node[box] (prim) at (0,0) {Primary strategy\\ \footnotesize(relaxed rules)};
+  \node[box] (feat) at (3.9,0) {37 features of\\ the signal candle};
+  \node[box] (clf) at (7.8,0) {Classifier\\ \footnotesize LR / XGBoost / RF};
+  \node[box] (gate) at (11.7,0) {Score in top $q$\\ of training fold?};
+  \node[box, fill=gray!10] (book) at (11.7,-2.6) {Order book\\ trades it};
+  \node[box, text width=18mm, minimum height=8mm] (skip) at (11.7,2.2) {Skip};
+  \node[box, text width=40mm, fill=gray!10] (label) at (7.4,-2.6) {Label of earlier signals:\\ did the trade make money\\ after costs?};
+  \draw[arr] (prim) -- node[lbl, above=2pt]{signal} (feat);
+  \draw[arr] (feat) -- (clf);
+  \draw[arr] (clf) -- node[lbl, above=2pt]{score} (gate);
+  \draw[arr] (gate) -- node[lbl, right=2pt]{yes} (book);
+  \draw[arr] (gate) -- node[lbl, right=2pt]{no} (skip);
+  \draw[arr, dashed] (label.north -| clf) -- node[lbl, right=2pt]{trains} (clf);
+\end{tikzpicture}
+\caption{Meta-labeling. The primary strategy proposes signals; a classifier trained walk-forward on
+earlier signals decides which ones the order book takes.}
+\label{fig:metalabel}
+\end{figure}
+
+\paragraph{Dataset and features.} Each signal of the primary strategy in DEV becomes one row. Its
+label is 1 if the simulated trade, run by the engine's own order book with costs, made money
+($R > 0$). The 37 features are computed from the signal candle and the bars before it, never from
+the entry bar or later:
+\begin{itemize}
+  \item \emph{candle anatomy}: body, upper and lower wick as shares of the range, range as \% of
+        price, position of the close in the range;
+  \item \emph{momentum}: returns over 1, 3, 6 and 12 bars, RSI(14), MACD histogram, stochastic
+        \%K, slope of the 9 EMA;
+  \item \emph{distance from reference lines}: VWAP, 9 and 20 EMA, and the high of the day;
+  \item \emph{volatility and volume}: ATR(14) and 12-bar volatility as \% of price, volume relative
+        to the last 20 bars, log dollar volume, green-to-red volume ratio, largest recent wick;
+  \item \emph{scanner state}: change on the day, relative volume so far, opening gap, log price,
+        log float, minutes since 4:00\,a.m., number of earlier signals that day;
+  \item \emph{setup geometry}: retracement, size of the move, bars since the swing high, stop
+        distance as \% of price, gap between the signal close and the entry trigger, and whether
+        the VWAP and 9 EMA hold rules of the baseline were met.
+\end{itemize}
+
+\paragraph{Models and cross-validation.} Three classifiers are compared: an $L_2$-regularized
+logistic regression ($C = 0.1$), gradient boosted trees (XGBoost \cite{chen2016xgboost}; 300 trees
+of depth 3, learning rate 0.03) and a random forest (400 trees, at least 25 samples per leaf, 30\%
+of features per split). They are trained with five expanding walk-forward folds over DEV, with a
+one-trading-day embargo before each test block. Every trade closes by the end of its day, so labels
+never span days and the embargo is sufficient purging. Out-of-fold predictions cover February 12
+-- August 31.
+
+\paragraph{Turning scores into trades.} The model approves a signal if its score is in the top
+fraction $q$ of the \emph{training} fold's scores, for $q \in \{1, 0.8, 0.6, 0.5, 0.4, 0.3,
+0.2\}$, so test data is never used to set the threshold. The approved signals are then traded by a
+single order book, at most one position at a time, exactly as in a normal backtest.
+
+\paragraph{Selection.} The model and $q$ sent to the lockbox are the pair with the highest
+out-of-fold mean R per approved signal, with at least 30 trades. The first development run
+selected on the highest $t$-statistic instead. Because every variant lost money, all
+$t$-statistics were negative and the rule picked the noisiest option, so it was changed before the
+lockbox was opened.
+
+\paragraph{The random-pick test.} The average signal loses after costs, so \emph{any} filter that
+trades less looks better than trading everything. Comparing ``filtered'' with ``unfiltered'' is
+therefore misleading. Instead, the mean R of the approved signals is compared with that of random
+subsets of the same size (5,000 permutations); the $p$-value is the share of random subsets that do
+at least as well.
+
+\subsection{Lockbox Evaluation}
+
+Before the lockbox was opened, the strategies to evaluate were frozen in the configuration file:
+the baseline interpretation (with and without costs), the best interpretation from Stage~2, the
+primary strategy with and without the selected model, and three ledger candidates (the plain
+fixes, the only variant passing the promotion rule, and the most stable variant). For each, the
+evaluation reports trade statistics, a stationary-bootstrap 95\% confidence interval for the mean
+daily R (2,000 replications, mean block length 5 days), and SPY buy-and-hold as a benchmark. The
+evaluation was started once and crashed on a dropped connection to the data provider before
+writing any result; it was re-run unchanged.
+
+\section{Implementation Notes}
+
+The code base contains roughly 10,300 lines of Python and TypeScript, of which about 1,750 are the offline machine-learning pipeline. The frontend was tested
+end-to-end by driving a headless Chrome browser (Puppeteer) through the main workflows: scanning,
+opening a scan result in the chart, building a strategy from each template, running backtests and
+browsing the run history. Backend changes were checked against stored outputs and hand-constructed
+price series with known answers.

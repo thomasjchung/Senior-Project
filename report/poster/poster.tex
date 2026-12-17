@@ -1,0 +1,215 @@
+% CPSC 4900 Final Poster -- Thomas Chung
+% Follows the layout of the course's "CPSC 490 Final Poster Presentation Template" (PPT):
+% crest and title header, three columns of navy section headers, a navy key-findings box,
+% a photo with caption and chart panels. 4:3 landscape, as the course requires.
+% Compile with XeLaTeX or Tectonic (fontspec):  tectonic -X compile poster.tex
+\documentclass{article}
+\usepackage[paperwidth=48in,paperheight=36in,margin=0.9in]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\newfontfamily\condensed{texgyreheroscn}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic]
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\graphicspath{{images/}{graphics/}}
+
+\definecolor{yaleblue}{HTML}{00356B}
+\definecolor{chartred}{HTML}{9E1B1B}
+\definecolor{ink}{HTML}{1F1F1D}
+\definecolor{muted}{HTML}{5C5C58}
+\definecolor{photogray}{HTML}{E6E6E6}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\color{ink}
+
+% Body text: 30 pt on 38 pt
+\newcommand{\bodysize}{\fontsize{30}{38}\selectfont}
+\newcommand{\smallsize}{\fontsize{25}{31}\selectfont}
+
+% Section header: navy, condensed caps, short underline (as in the template)
+\newcommand{\header}[1]{%
+  \vspace{0.55em}%
+  {\condensed\fontsize{48}{56}\selectfont\color{yaleblue}\MakeUppercase{#1}\par}%
+  \vspace{0.12em}%
+  {\color{ink}\rule{3.2in}{4pt}\par}%
+  \vspace{0.25em}}
+
+% Chart title: dark red caps, centred (as in the template)
+\newcommand{\charttitle}[1]{%
+  {\centering\condensed\fontsize{40}{46}\selectfont\color{chartred}\MakeUppercase{#1}\par}\vspace{0.2em}}
+
+% Navy key-findings box
+\newcommand{\findingsbox}[2]{%
+  \colorbox{yaleblue}{\begin{minipage}{\dimexpr\linewidth-2\fboxsep\relax}
+  \vspace{0.6em}
+  {\condensed\fontsize{46}{54}\selectfont\color{white}\MakeUppercase{#1}\par}
+  \vspace{0.3em}
+  \color{white}\bodysize #2
+  \vspace{0.6em}
+  \end{minipage}}}
+
+\setlist[itemize]{leftmargin=1.1em,itemsep=0.25em,topsep=0.2em,label={\color{yaleblue}\textbullet}}
+
+\newlength{\colw}
+\setlength{\colw}{14.55in}
+\newlength{\gut}
+\setlength{\gut}{0.75in}
+
+\begin{document}
+\bodysize
+
+% ------------------------------------------------------------------ header
+\begin{minipage}[c]{4in}
+  \includegraphics[height=3.7in]{yale-crest.png}
+\end{minipage}%
+\begin{minipage}[c]{\dimexpr\linewidth-8in\relax}
+  \centering
+  {\condensed\fontsize{96}{104}\selectfont\color{yaleblue} Signal or Noise\par}
+  \vspace{0.1em}
+  {\condensed\fontsize{58}{66}\selectfont\color{yaleblue} An Empirical and Machine Learning Evaluation of Technical Trading Strategies\par}
+  \vspace{0.4em}
+  {\fontsize{38}{46}\selectfont\color{yaleblue} Thomas Chung, Department of Computer Science \quad·\quad
+   Advisor: Timos Antonopoulos, Department of Computer Science, Yale University\par}
+\end{minipage}%
+\begin{minipage}[c]{4in}
+  \hfill
+\end{minipage}
+
+\vspace{0.35in}
+
+% ------------------------------------------------------------------ column 1
+\begin{minipage}[t]{\colw}
+\header{The question}
+Trading strategies built on candlestick patterns, moving averages and momentum are promoted on
+YouTube and social media with hand-picked trades that worked. They are rarely shown across
+\emph{every} situation in which they would have fired, after costs.
+
+\textbf{Do these strategies contain real predictive information, and can machine learning improve
+them without overfitting?}
+
+\header{The strategy}
+A popular small-cap \emph{momentum pullback} (Ross Cameron): stocks priced \$3–\$20, up ≥30\% on
+the day, ≥5× normal volume, float under 10M shares. Buy when a shallow pullback resumes upward:
+\begin{itemize}
+  \item pullback retraces ≤50\% of the move
+  \item price holds above VWAP and the 9 EMA, no topping tails
+  \item stop at the pullback low, target at 2× the risk (2R)
+\end{itemize}
+
+\vspace{0.4em}
+\findingsbox{Key findings}{%
+\begin{itemize}[label={\color{white}\textgreater}]
+  \item \textbf{−0.32R} per trade on development data after costs (263 trades, t = −3.5)
+  \item \textbf{≈0.3R} per trade lost to costs, more than any gross edge measured
+  \item \textbf{+0.76R} for the best of 120 optimizer trials on development data, then
+        \textbf{−0.48R} on the lockbox (Reality Check p = 0.20)
+  \item \textbf{−0.17R vs.\ −0.37R}: the ML filter halves the loss of the signals it sees, but
+        still loses (p = 0.064 vs.\ random picks)
+  \item \textbf{0 of 8} lockbox strategies earn returns significantly above zero
+\end{itemize}}
+
+\header{Testing honestly}
+\begin{itemize}
+  \item \textbf{Costs:} each fill slips max(10 bps, 2¢); each trade risks 1\% of equity
+  \item \textbf{Development (DEV):} Jan 1 – Aug 31, 2026, used for every choice
+  \item \textbf{Lockbox:} Sep 1 – Nov 12, 2026, opened \emph{once} after everything was frozen
+  \item \textbf{Walk-forward} training and testing; no shuffled cross-validation
+  \item \textbf{White's Reality Check} over every variant tried, including failures
+\end{itemize}
+
+\header{What moved the results}
+Varying one setting at a time on DEV, most rule thresholds barely matter. Only \textbf{signal
+time} and \textbf{minimum stop distance} move the mean close to zero, and neither makes it clearly
+positive:
+
+\includegraphics[width=\linewidth]{sensitivity.pdf}
+\end{minipage}%
+\hspace{\gut}%
+% ------------------------------------------------------------------ column 2
+\begin{minipage}[t]{\colw}
+\header{The platform}
+\emph{Signal or Noise} is a web app (Flask + React, about 10,000 lines) to chart data, build
+strategies from composable rules, and backtest them. A \textbf{point-in-time scanner} re-checks the
+screening criteria on every 5-minute bar of about 12,000 listed and delisted stocks, using only data
+available at that bar and correcting for reverse splits.
+
+\vspace{0.3em}
+\includegraphics[width=\linewidth]{chart.png}
+
+{\smallsize\color{muted} A backtest trade in the chart view: entry at the break of a signal
+candle's high, exit at the 3:1 target (+35\%).\par}
+
+\header{Machine learning: meta-labeling}
+A looser version of the strategy produced \textbf{3,591 signals} on DEV. For each, 37 features
+(candle shape, momentum, distance from VWAP and EMAs, volume, scanner state) predict whether the
+trade makes money after costs. The model only decides \emph{which} signals to take.
+\begin{itemize}
+  \item Logistic regression, XGBoost and a random forest, 5 walk-forward folds
+  \item Mean AUC 0.52–0.53: barely above chance
+  \item Random forest, top 20\% of signals: −0.09R vs.\ −0.25R for random picks of the same size
+        (p = 0.013)
+\end{itemize}
+
+\vspace{0.3em}
+\charttitle{Every score decile loses money}
+\includegraphics[width=\linewidth]{ml_deciles.pdf}
+
+{\smallsize\color{muted} Mean R per signal by random-forest score decile. The model separates bad
+signals from very bad ones.\par}
+\end{minipage}%
+\hspace{\gut}%
+% ------------------------------------------------------------------ column 3
+\begin{minipage}[t]{\colw}
+\charttitle{The lockbox: Sep 1 – Nov 12, 2026}
+\includegraphics[width=\linewidth]{lockbox_equity.pdf}
+
+\vspace{0.3em}
+{\smallsize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Strategy & Trades & Mean R & Return \\
+\midrule
+Base, no costs & 62 & +0.16 & +2.2\% \\
+Base, with costs & 62 & −0.13 & −5.5\% \\
+Optimized on DEV & 12 & −0.48 & −5.7\% \\
+Best exploration candidates & 32 / 11 & +0.09 / +0.10 & +1.1 / +1.0\% \\
+Promoted exploration variant & 8 & −0.52 & −3.9\% \\
+Primary, all signals & 449 & −0.36 & −63.2\% \\
+Primary + ML filter & 61 & −0.17 & −4.5\% \\
+SPY buy and hold & – & – & −1.3\% \\
+\bottomrule
+\end{tabular*}\par}
+
+{\smallsize\color{muted} All rows except the first include costs. Every positive result depends on
+its three best trades; no strategy's 95\% confidence interval lies above zero.\par}
+
+\header{Parameter search}
+14 parameters searched by Bayesian (TPE) and random search, each tested on the following unseen
+month. Out of sample: TPE −0.04R, random search +0.19R per trade; both confidence intervals
+include zero.
+
+{\centering\includegraphics[width=0.82\linewidth]{walkforward.pdf}\par}
+
+\header{Conclusions}
+\begin{itemize}
+  \item \textbf{No detectable edge} for this strategy on these stocks with retail costs. With 62
+        lockbox trades, an edge of +0.2R would need about 210 trades to detect: “could not detect” is
+        not “does not exist”.
+  \item \textbf{Costs decide the sign.} Promotional trades shown without costs describe a different
+        strategy from the one a retail trader can execute.
+  \item \textbf{Search manufactures edges.} The best development configurations did worst per
+        trade on the lockbox. Without a lockbox and a multiple-testing correction, this project
+        would have reported a profitable strategy.
+  \item \textbf{ML helps at the margin:} it avoids the worst signals but cannot overcome costs.
+\end{itemize}
+
+\end{minipage}
+
+\end{document}

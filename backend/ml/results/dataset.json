@@ -1,0 +1,82 @@
+{
+ "generated_at": "2026-12-06T06:59:54+00:00",
+ "primary_strategy": {
+  "name": "Momentum pullback (primary, high recall)",
+  "style": "ross_momentum",
+  "direction": "long",
+  "universe": {
+   "type": "scanner",
+   "regular_hours_only": false,
+   "criteria": {
+    "min_price": 3,
+    "max_price": 20,
+    "min_change_pct": 20,
+    "min_rvol": 3,
+    "min_volume": null,
+    "max_float": 10000000,
+    "avg_volume_days": 30,
+    "include_unknown_float": false
+   }
+  },
+  "entry_rules": [
+   {
+    "type": "pullback",
+    "params": {
+     "max_retrace_pct": 60,
+     "lookback": 20,
+     "min_bars": 1,
+     "max_bars": 8,
+     "min_move_pct": 3
+    }
+   }
+  ],
+  "entry_conditions": [],
+  "exit_conditions": [],
+  "logic": "AND",
+  "entry_trigger": "break_high",
+  "stop_type": "pullback_low",
+  "reward_risk": 2,
+  "exit_end_of_day": true,
+  "sizing": "risk",
+  "risk_per_trade_pct": 1.0,
+  "position_size_pct": 25.0,
+  "commission_per_share": 0.0,
+  "slippage_bps": 10.0,
+  "slippage_cents": 2.0,
+  "min_risk_pct": 1.0
+ },
+ "periods": {
+  "dev": [
+   "2026-01-01",
+   "2026-08-31"
+  ],
+  "lockbox": [
+   "2026-09-01",
+   "2026-11-12"
+  ]
+ },
+ "dev": {
+  "signals": 3591,
+  "stock_days": 690,
+  "symbols": 369,
+  "days": 161,
+  "first_day": "2026-01-02",
+  "last_day": "2026-08-31",
+  "positive_rate": 0.3141,
+  "mean_r": -0.2797,
+  "exit_reasons": {
+   "stop_loss": 2365,
+   "take_profit": 1030,
+   "end_of_day": 196
+  },
+  "feature_missing_pct": {
+   "body": 5.7,
+   "upper_wick": 5.7,
+   "lower_wick": 5.7,
+   "close_pos": 5.7,
+   "rvol_so_far": 0.1,
+   "max_wick3": 8.9,
+   "green_red_vol10": 0.7
+  }
+ }
+}

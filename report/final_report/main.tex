@@ -1,0 +1,106 @@
+% CPSC 4900 Senior Project
+% Senior Thesis Template
+% Department of Computer Science
+% Yale University
+
+% Final Senior Thesis
+% Thomas Chung -- Advisor: Timos Antonopoulos
+
+\documentclass[12pt,twoside]{report}
+\usepackage[utf8]{inputenc}
+\usepackage{iftex}
+\ifXeTeX
+  % local builds with Tectonic/XeLaTeX: Times-like fonts via TeX Gyre
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+  \setmonofont{texgyrecursor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\else
+  \usepackage{times}
+\fi
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\graphicspath{ {images/} }
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[a4paper,width=150mm,top=35mm,bottom=35mm,bindingoffset=6mm]{geometry}
+
+\usepackage{float}
+\usepackage{url}
+\urlstyle{same}
+\usepackage{xcolor}
+\newcommand{\blue}[1]{\textcolor{blue}{{ *sk: #1}}}
+% \usepackage[square,sort,comma,numbers]{natbib}
+\usepackage[%
+colorlinks,bookmarksopen,bookmarksnumbered,citecolor=black,urlcolor=black
+]{hyperref}
+
+\usepackage{titlesec}
+\usepackage{booktabs}
+% Added for this report: diagrams, code listings and wide tables
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,frame=single}
+\usepackage{tabularx}
+\usepackage{enumitem}
+
+% Customize chapter title format
+\titleformat{\chapter}[hang]
+  {\normalfont\huge\bfseries}{\thechapter}{1em}{}
+\titlespacing*{\chapter}{0pt}{35pt}{20pt}
+
+% \bibliographystyle{plainnat}  % not needed with biblatex (it conflicts with biblatex's BibTeX backend)
+\usepackage[sorting=none,backend=bibtex]{biblatex}
+\addbibresource{references.bib}
+\hypersetup{linkcolor=black}
+\begin{document}
+
+\input{titlepage}
+
+\chapter*{Acknowledgements}
+I would like to thank my advisor, Professor Timos Antonopoulos, for his guidance and feedback on this project.
+Thanks also to the Yale Department of Computer Science for providing a fantastic environment for academic growth.
+
+{
+  \hypersetup{linkcolor=black}
+  \tableofcontents
+}
+
+\clearpage
+
+\input{abstract}
+\listoffigures
+
+\listoftables
+
+\chapter{Introduction}
+\input{introduction}
+
+\chapter{Background} \label{ch:background}
+\input{background}
+
+\chapter{Methodology} \label{ch:methodology}
+\input{methodology}
+
+
+\chapter{Results} \label{ch:results}
+\input{results}
+
+\chapter{Related Work} \label{ch:relatedwork}
+\input{relatedwork}
+
+\chapter{Conclusions} \label{ch:conclusion}
+\input{conclusion}
+
+\chapter{Future Work} \label{ch:futurework}
+\input{futurework}
+
+
+\printbibliography
+
+\appendix
+\chapter{Strategy Configuration and API Reference} \label{ch:appendices}
+\input{appendices}
+
+\end{document}

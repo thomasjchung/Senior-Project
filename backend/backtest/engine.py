@@ -116,7 +116,11 @@ class Book:
             if setup_stop is None or math.isnan(setup_stop) or setup_stop >= entry_price:
                 return False
             stop_price = float(setup_stop)
-            if strategy.max_risk_pct and (entry_price - stop_price) / entry_price * 100 > strategy.max_risk_pct:
+            risk_pct = (entry_price - stop_price) / entry_price * 100
+            if strategy.max_risk_pct and risk_pct > strategy.max_risk_pct:
+                return False
+            # A stop a cent or two under the entry is inside the spread: costs would exceed the risk
+            if strategy.min_risk_pct and risk_pct < strategy.min_risk_pct:
                 return False
         risk = abs(entry_price - stop_price) if stop_price else None
         if strategy.reward_risk and risk:
@@ -126,28 +130,45 @@ class Book:
         else:
             tp_price = None
 
-        shares = (self.cash * strategy.position_size_pct / 100) / entry_price
-        self.cash -= sign * shares * entry_price
+        # Stop and target are market levels set from the intended entry; the fill
+        # itself is worse by the slippage
+        fill = entry_price + sign * self.slippage(entry_price)
+        max_shares = (self.cash * strategy.position_size_pct / 100) / fill
+        if strategy.sizing == "risk" and strategy.risk_per_trade_pct and risk:
+            shares = min(self.cash * strategy.risk_per_trade_pct / 100 / risk, max_shares)
+        else:
+            shares = max_shares
+        commission = shares * strategy.commission_per_share
+        self.cash -= sign * shares * fill + commission
         self.position = {
             "direction": direction,
-            "entry_price": entry_price,
+            "entry_price": fill,
             "shares": shares,
             "entry_ts": bar_ts,
             "stop_price": stop_price,
             "tp_price": tp_price,
             "symbol": symbol,
             "risk": risk,
+            "entry_commission": commission,
+            "entry_slippage": shares * (fill - entry_price) * sign,
         }
         return True
 
+    def slippage(self, price: float) -> float:
+        """Per-share amount each fill moves against the trade."""
+        s = self.strategy
+        return max(price * s.slippage_bps / 10_000, s.slippage_cents / 100)
+
     def close(self, exit_price: float, exit_ts: int, exit_reason: str):
         p = self.position
-        if p["direction"] == "long":
-            self.cash += p["shares"] * exit_price
-            pnl = (exit_price - p["entry_price"]) * p["shares"]
-        else:  # short
-            self.cash -= p["shares"] * exit_price
-            pnl = (p["entry_price"] - exit_price) * p["shares"]
+        sign = 1 if p["direction"] == "long" else -1
+        level = exit_price
+        exit_price = level - sign * self.slippage(level)
+        commission = p["shares"] * self.strategy.commission_per_share
+        self.cash += sign * p["shares"] * exit_price - commission
+        # Net of costs: both fills include slippage, and both commissions are charged
+        pnl = sign * (exit_price - p["entry_price"]) * p["shares"] - p["entry_commission"] - commission
+        costs = p["entry_commission"] + p["entry_slippage"] + commission + sign * (level - exit_price) * p["shares"]
 
         pnl_pct = pnl / (p["entry_price"] * p["shares"]) * 100
 
@@ -165,6 +186,8 @@ class Book:
         if p["risk"]:
             # Result in multiples of the risk taken (entry to stop)
             trade["r_multiple"] = round(pnl / p["shares"] / p["risk"], 2)
+        if costs:
+            trade["costs"] = round(costs, 2)
         if p["symbol"]:
             trade["symbol"] = p["symbol"]
         self.trades.append(trade)

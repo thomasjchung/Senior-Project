@@ -36,6 +36,18 @@ class StrategyConfig:
     reward_risk: Optional[float] = None              # take profit at N× the risk; overrides take_profit_pct
     exit_end_of_day: bool = False                    # flat by each day's last candle (intraday)
     max_risk_pct: Optional[float] = None             # skip setups whose stop is further than this below entry
+    min_risk_pct: Optional[float] = None             # skip setups whose stop is closer than this below entry
+    # Position sizing: "percent" commits position_size_pct of cash; "risk" sizes the
+    # position so hitting the stop loses risk_per_trade_pct of equity, capped at
+    # position_size_pct of cash (falls back to "percent" without a stop)
+    sizing: str = "percent"
+    risk_per_trade_pct: Optional[float] = None
+    # Trading costs, charged on entry and exit. Slippage moves each fill against the
+    # trade by the larger of slippage_bps of the price and slippage_cents per share
+    # (a half-spread that can't be less than a tick on cheap stocks).
+    commission_per_share: float = 0.0
+    slippage_bps: float = 0.0
+    slippage_cents: float = 0.0
 
     @classmethod
     def from_dict(cls, d: dict) -> "StrategyConfig":
@@ -72,4 +84,10 @@ class StrategyConfig:
             reward_risk=float(d["reward_risk"]) if d.get("reward_risk") else None,
             exit_end_of_day=bool(d.get("exit_end_of_day", False)),
             max_risk_pct=float(d["max_risk_pct"]) if d.get("max_risk_pct") else None,
+            min_risk_pct=float(d["min_risk_pct"]) if d.get("min_risk_pct") else None,
+            sizing=d.get("sizing") or "percent",
+            risk_per_trade_pct=float(d["risk_per_trade_pct"]) if d.get("risk_per_trade_pct") else None,
+            commission_per_share=float(d.get("commission_per_share") or 0),
+            slippage_bps=float(d.get("slippage_bps") or 0),
+            slippage_cents=float(d.get("slippage_cents") or 0),
         )

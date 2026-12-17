@@ -22,10 +22,23 @@ def validate_strategy(config: dict) -> list[str]:
     if size is not None and (float(size) <= 0 or float(size) > 100):
         errors.append("position_size_pct must be between 0 and 100")
 
-    for field_name in ("stop_loss_pct", "take_profit_pct", "max_risk_pct"):
+    for field_name in ("stop_loss_pct", "take_profit_pct", "max_risk_pct", "min_risk_pct"):
         val = config.get(field_name)
         if val is not None and float(val) <= 0:
             errors.append(f"{field_name} must be positive")
+
+    sizing = config.get("sizing") or "percent"
+    if sizing not in ("percent", "risk"):
+        errors.append("sizing must be 'percent' or 'risk'")
+    elif sizing == "risk" and not config.get("risk_per_trade_pct"):
+        errors.append("risk sizing needs risk_per_trade_pct")
+    rpt = config.get("risk_per_trade_pct")
+    if rpt is not None and not 0 < float(rpt) <= 100:
+        errors.append("risk_per_trade_pct must be between 0 and 100")
+    for field_name in ("commission_per_share", "slippage_bps", "slippage_cents"):
+        val = config.get(field_name)
+        if val is not None and float(val) < 0:
+            errors.append(f"{field_name} must not be negative")
 
     universe = config.get("universe") or {"type": "symbol"}
     if universe.get("type") not in ("symbol", "scanner"):

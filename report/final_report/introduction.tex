@@ -1,0 +1,111 @@
+\section{Motivation}
+
+Technical trading strategies make trading decisions from the price and volume history of an asset
+alone: a candlestick that closes near the top of its range, a price that ``bounces'' off a moving
+average, an indicator such as the Relative Strength Index (RSI) crossing a threshold. These
+strategies are promoted heavily on YouTube, social media and trading-education platforms, usually
+by showing a handful of trades in which the rule worked well. What is rarely shown is how the same
+rule performs across every situation in which it would have fired.
+
+Judging such claims is hard for three reasons. First, there is \emph{selection}: the examples shown
+are chosen after the fact. Second, there is \emph{data snooping}: when many rules and parameter
+values are tried on the same history, some will look profitable purely by chance
+\cite{white2000reality,sullivan1999datasnooping}. Third, there are subtle \emph{implementation biases}
+in backtests, such as using information that was not yet available at the time of a trade
+(look-ahead bias) or testing only on companies that still exist today (survivorship bias)
+\cite{bailey2014pseudo}. A strategy that seems to work can owe its success entirely to these
+effects.
+
+\section{Approach}
+
+The project proceeds in three stages, each building on the last (Figure~\ref{fig:stages}).
+
+\begin{enumerate}[label=\textbf{Stage \arabic*.}, leftmargin=*]
+  \item \textbf{Build an open platform and test the strategy as described.} I built
+        \emph{Signal or Noise}, a web application in which a user can write a technical trading
+        strategy down as precise rules and backtest it on historical data. It gives me the tool
+        I need for the rest of the project, and I intend to release it as open source so that
+        others can test a strategy themselves before paying for a course or a subscription,
+        or before risking their own money on it. I then used it to test strategies taken from
+        academic papers and from practitioners, chief among them Ross Cameron's small-cap
+        momentum pullback, implemented in the way I believe he most plausibly means it. That
+        strategy does not make money.
+  \item \textbf{Test other readings of the same rules.} Cameron's rules are stated in words
+        (``a shallow pullback'', ``no topping tails''), and the words leave the exact thresholds
+        open. Before concluding that the strategy fails, I tested 120 alternative readings that
+        keep every one of his rules but vary what each could mean numerically, to see whether
+        some faithful interpretation works.
+  \item \textbf{Relax the rules, optimize and apply machine learning.} Finally I set aside
+        the requirement to stay faithful to Cameron's rules and asked whether \emph{any}
+        strategy can be found in this setting: by relaxing and replacing rules, by systematic
+        parameter optimization evaluated walk-forward, and by a meta-labeling model that
+        learns which signals to take.
+\end{enumerate}
+
+Every candidate from the three stages was then frozen and evaluated once on a final held-out
+period, the \emph{lockbox}.
+
+\section{Research Questions}
+
+This project, as set out in the proposal, investigates the following questions:
+\begin{enumerate}[label=\textbf{RQ\arabic*.}, leftmargin=*]
+  \item Do selected candlestick and technical trading strategies outperform appropriate baseline
+        strategies when evaluated consistently on historical data?
+  \item How sensitive are these strategies to the exact numerical thresholds in their rules?
+  \item Can supervised machine learning identify features and combinations of signals that
+        distinguish more successful trading opportunities from less successful ones?
+  \item Can systematic parameter optimization improve predefined strategies while maintaining
+        out-of-sample performance?
+  \item Do any improvements found during development persist on data that was not used for
+        training or optimization?
+\end{enumerate}
+
+\section{Contributions}
+
+The project has two parts: a platform for formalizing and testing strategies honestly, and a study
+that uses it on one widely promoted strategy. The main contributions are:
+
+\begin{itemize}
+  \item \textbf{An interactive web application} (Figure~\ref{fig:chart}) for charting historical
+        candlestick data at intervals from one minute to one day, with user-configurable indicator
+        overlays (SMA, EMA, Bollinger Bands), indicator panes (RSI, MACD, Stochastic, volume) and
+        drawing tools (horizontal support/resistance lines, trend lines and Fibonacci retracements).
+  \item \textbf{A backtesting engine} supporting long and short positions, indicator-based entry and
+        exit conditions, percentage or setup-based stop-losses, fixed or reward-to-risk take-profit
+        targets, end-of-day exits, slippage and commissions, risk-based position sizing and
+        trade-by-trade records with standardized metrics.
+  \item \textbf{A library of composable pattern rules} (pullback depth, relative candle volume,
+        holding above VWAP or a moving average, topping tails, breakouts, volume spikes, candlestick
+        patterns, moving-average and support bounces) and \textbf{eight strategy templates},
+        modelled on the families of technical strategies most often promoted online.
+  \item \textbf{A whole-market stock scanner and point-in-time universe backtester.} Strategies
+        that trade ``whatever stock is moving today'' cannot be tested on a single ticker. The
+        platform stores daily data for about 12,000 listed and delisted U.S. stocks, corrects for
+        stock splits, and re-checks screening criteria on every intraday bar using only data
+        available at that bar.
+  \item \textbf{Saved, reproducible experiments.} Every backtest is stored with its full
+        configuration, results and free-text notes, so any result can be inspected or re-run later.
+  \item \textbf{An offline machine-learning and optimization pipeline} that reuses the engine:
+        a meta-labeling dataset of every signal of a strategy, three classifiers trained with
+        purged walk-forward cross-validation, Bayesian and random parameter search evaluated
+        walk-forward, White's Reality Check over every variant tried, and a single, final
+        evaluation on a lockbox period. Its results are shown in a read-only \emph{ML} tab of the
+        application.
+  \item \textbf{An empirical study} of a popular small-cap momentum strategy that answers each
+        research question with out-of-sample evidence (Chapters~\ref{ch:results}
+        and~\ref{ch:conclusion}).
+\end{itemize}
+
+The headline finding is negative but specific: after realistic costs, neither the strategy, nor a
+machine-learning filter of its signals, nor any parameter setting found by search shows an edge
+that survives held-out data and a correction for the number of variants tried.
+
+\section{Report Outline}
+
+Chapter~\ref{ch:background} introduces the market-data, trading and statistical concepts needed to
+follow the rest of the report. Chapter~\ref{ch:methodology} describes the design and
+implementation of the platform and of the machine-learning pipeline. Chapter~\ref{ch:results}
+gives an overview of the experiments, validates the platform and presents the results stage by
+stage, ending with the lockbox evaluation. Chapter~\ref{ch:relatedwork} reviews related literature, Chapter~\ref{ch:conclusion}
+answers the research questions and discusses limitations, and Chapter~\ref{ch:futurework} lists
+possible extensions.

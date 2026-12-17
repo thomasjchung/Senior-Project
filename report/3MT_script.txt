@@ -1,0 +1,30 @@
+Signal or Noise: Do Trading Strategies From Social Media Actually Work?
+Thomas Chung - 3 Minute Thesis
+
+[1. OPENING]
+
+If you've scrolled TikTok or YouTube lately, you've probably seen someone showing off a trade. A stock chart, a perfect entry, a big green number. "Follow this pattern and you'll make money." What you never see is every other time that pattern showed up and didn't work.
+
+So my thesis asks: do these strategies contain real predictive information? And can machine learning improve them without just overfitting the past?
+
+[2. THE PLATFORM AND THE STRATEGIES]
+
+To answer that, I built Signal or Noise, a web platform where anyone can turn a trading strategy into simple rules and test it on historical data. You pick a style, like a breakout, a moving-average bounce, or a candlestick pattern, and it backtests it for you.
+
+The hard part was honesty. My scanner replays the market bar by bar across about twelve thousand stocks, including ones that no longer exist, using only what a trader could have known at that moment, and it charges realistic trading costs.
+
+I tested Ross Cameron's popular small-cap momentum strategy. Over eight months of development data, it lost about a third of what it risked on every trade. On the same stocks, a VWAP bounce, a breakout, and a Fibonacci pullback all lost money too.
+
+[3. THE MACHINE LEARNING]
+
+So I asked whether machine learning could rescue it, using a technique called meta-labeling. I loosened the strategy to generate about thirty-six hundred signals, described each with thirty-seven features like distance from VWAP, relative volume, and momentum, and trained logistic regression, XGBoost, and a random forest to predict which trades would be profitable after costs. Everything was trained walk-forward, so the model never saw the future.
+
+The models were barely better than a coin flip, with an AUC around 0.53. But taking only the random forest's top twenty percent of signals cut the average loss by more than half, and it roughly halved losses again on a sealed lockbox of data I didn't touch until the end. It separated bad trades from very bad ones. It still lost money.
+
+I also let an optimizer try a hundred and twenty versions of the strategy. The best one looked great in development, then lost about half its risk per trade on the lockbox. The search didn't find an edge. It manufactured one.
+
+[4. NEXT STEPS]
+
+Next, I want to test the ML filter over a longer period, run strategies forward on live paper trading, and let people describe a strategy in plain English and have the platform test it for them.
+
+Because the next time someone online shows you a perfect trade, you should be able to ask: what happened on all the others?

@@ -1,0 +1,125 @@
+\section{Summary}
+
+This project asks whether popular technical trading strategies contain real predictive information
+when evaluated consistently, and whether machine learning can improve them without overfitting. I
+built a platform to answer these questions: an interactive charting and backtesting application, a
+library of composable pattern rules and strategy templates, a whole-market scanner with a
+point-in-time universe backtester, a persistent record of every experiment, and an offline pipeline
+for meta-labeling, parameter optimization and a single lockbox evaluation. I then used it to study a
+widely promoted small-cap momentum strategy in three stages: first in the form its author most
+plausibly means, then across 120 other faithful readings of its rules, and finally with its rules
+relaxed, optimized and filtered by machine learning. Table~\ref{tab:rq-status} gives the answer to
+each research question.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Question & Answer \\
+\midrule
+RQ1: do strategies beat baselines? & No, not detectably. After costs the momentum pullback lost
+  $-0.32R$ per trade on DEV ($t = -3.5$) and $-0.13R$ on the lockbox, where no strategy's
+  confidence interval lies above zero. On SPY, all four templates trailed buy-and-hold by a wide
+  margin (Experiment~3). \\
+RQ2: sensitivity to thresholds & Most rule thresholds matter little; the time of day, the minimum
+  stop distance and the entry trigger matter a lot, and implementation details change trade counts
+  by two orders of magnitude (Experiments~1 and~5). \\
+RQ3: supervised learning & Partly. A random forest separates bad signals from very bad ones
+  (AUC 0.53 on DEV, 0.55 on the lockbox; better than random picks at $p = 0.013$ and $0.064$), but
+  the signals it approves still lose money (Experiment~9). \\
+RQ4: parameter optimization & Search moves the strategy from a clear loss to roughly break-even
+  out of sample; Bayesian search did not beat random search, and the best configuration fails the
+  Reality Check ($p = 0.20$) and lost money on the lockbox (Experiments~6 and~8). \\
+RQ5: out-of-sample persistence & No. Every improvement found on development data shrank or
+  reversed on held-out data, in Stage~1's held-out check (Experiment~2) and on the lockbox. \\
+\bottomrule
+\end{tabularx}
+\caption{Answers to the research questions.}
+\label{tab:rq-status}
+\end{table}
+
+\section{Discussion}
+
+\paragraph{The result is narrower than ``technical analysis does not work''.} The evidence covers one
+strategy family, on low-float U.S. small caps, traded from 5-minute bars with retail costs, over
+about ten months of 2026. Within that scope there is no detectable edge. Because the lockbox holds
+only 62 trades of the baseline interpretation, it can rule out large edges but not one of $+0.1R$--$0.2R$
+per trade (Section~\ref{sec:exp-lockbox}). ``Could not detect'' is a different statement from
+``does not exist'', and the distinction matters for any reader tempted to generalize.
+
+\paragraph{Costs are the decisive factor.} The baseline's gross result on the lockbox was
+slightly positive. Slippage of a couple of cents per share, on stocks priced at a few dollars with
+stops a few percent away, costs about $0.3R$ per trade, more than any gross edge measured.
+Promotional material that shows trades without costs is therefore showing a different strategy from
+the one a retail trader can execute.
+
+\paragraph{Search manufactures edges.} The most consistent finding of the project is that the
+configurations that look best on development data are the ones most likely to fail. In Stage~1,
+the best of a dozen hand-chosen variants fell from a profit factor of 1.27 to 0.98 on held-out data.
+In Stage~2, the best of 120 interpretations of the rules had $+0.76R$ per trade and
+a naive $p$-value of 0.009, and in Stage~3 the 65-variant ledger produced 42 variants with positive means;
+the best interpretation and the promoted variant then had the two worst results per trade on the lockbox. Without a lockbox and a
+correction for the number of variants tried, this project could easily have reported a profitable
+strategy.
+
+\paragraph{What the machine learning learned.} The meta-labeling model's value is in avoiding the
+worst signals rather than finding good ones. Its most useful features describe how stretched the
+setup is (distance from VWAP and from the high of the day) and how much activity accompanies it
+(relative volume, bars since the high). That it beat random selection on both DEV and the lockbox,
+while every decile still lost money, suggests that the price and volume history contains a little
+information about these trades, but much less than their costs.
+
+\paragraph{Formalizing a verbal strategy.} Turning a strategy described in words into code requires
+many decisions the description does not specify: the candle interval, the meaning of
+``confirmation'', whether pre-market trading counts, where the stop goes when a candle is very
+large. The platform makes these decisions explicit and adjustable, but they also enlarge the space
+of variants, and with it the risk of data snooping.
+
+\section{Limitations}
+
+\begin{itemize}
+  \item \textbf{Lockbox overlap.} The baseline interpretation was chosen in Experiment~1 on August--October
+        2026, which overlaps the first half of the lockbox. The machine-learning model, the optimizer
+        and the ledger candidates never saw the lockbox, but the baseline's lockbox result is not
+        fully out of sample. A cleaner test would use older history (for example 2025) as the lockbox.
+  \item \textbf{Short history.} Development and lockbox together cover about ten months of a single
+        market regime.
+  \item \textbf{Cost model.} Slippage is a fixed rule (the larger of 10 basis points and 2 cents per
+        fill), not a model of the actual spread or of market impact; for the thinnest stocks real
+        costs are likely higher.
+  \item \textbf{Float.} Only current float values are available, which leaves some look-ahead and
+        survivorship bias in the float filter. Floats are refreshed weekly, so re-running an old
+        backtest can select slightly different stocks and give slightly different numbers.
+  \item \textbf{Bar data.} Fills are simulated from 5-minute bars, with the worst case assumed when a
+        bar reaches both the entry and the stop. Practitioners of this style often trade from
+        1-minute bars or the order book.
+  \item \textbf{Changes after the first development run.} The minimum stop distance, the signal time
+        window and the model-selection rule were added or changed after the first run on DEV, and
+        are documented in Chapter~\ref{ch:methodology}. All were made before the lockbox was opened.
+\end{itemize}
+
+\section{Challenges}
+
+\begin{itemize}
+  \item \textbf{Data access on a free plan.} Recent consolidated data is delayed by 15 minutes, live
+        volume is available only from the IEX exchange (a few percent of the market), and Alpaca's
+        market-movers list returns at most 50 stocks. Historical whole-market data had to be
+        downloaded and stored locally, which took about a minute per month of history.
+  \item \textbf{Corporate actions.} Reverse splits are frequent among small stocks and silently
+        corrupt price-based screens. The scanner stores unadjusted prices and corrects with split
+        ratios; the chart still uses split-adjusted data, so a past trade on a stock that later
+        reverse-split appears at a different price level on the chart than in the trade log.
+  \item \textbf{Point-in-time correctness.} Avoiding look-ahead required re-checking screening criteria
+        on every intraday bar and counting pre-market volume, because daily volume includes extended
+        hours. Float is only available as of today, which leaves some look-ahead and survivorship bias
+        in the float filter; delisted stocks with unknown float are excluded by default.
+  \item \textbf{Intrabar ambiguity.} With bar data, the order in which the high and low were reached is
+        unknown. The engine assumes the worst case for entries that fill during a bar.
+  \item \textbf{Fragile results.} Small samples and heavy-tailed trade outcomes make it easy to
+        over-interpret any single backtest.
+  \item \textbf{Compute time.} One backtest over the point-in-time universe takes several seconds,
+        so the 120-trial search and the walk-forward comparison took hours. Searching larger spaces
+        or finer bars would need caching of intermediate signals or parallel workers.
+\end{itemize}
+

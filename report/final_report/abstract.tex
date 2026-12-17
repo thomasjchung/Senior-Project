@@ -1,0 +1,34 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Technical trading strategies, such as candlestick patterns, moving-average rules and momentum
+setups, are widely promoted online, usually with hand-picked examples of trades that worked.
+This project asks whether such strategies contain real predictive information when they are
+tested consistently, and whether machine learning can improve them without simply overfitting
+the historical data.
+
+I built \emph{Signal or Noise}, a web application and backtesting engine (Python/Flask and
+React/TypeScript) for charting market data, composing strategies from configurable rules and
+backtesting them with standardized metrics. Its point-in-time universe backtester tests a
+strategy on whichever stocks met a set of screening criteria at each moment, using only
+information available at that moment and correcting for stock splits.
+
+I intend to release it as open source, so that anyone can test a strategy before paying for it
+or trading it. The case study is Ross Cameron's popular small-cap ``momentum pullback''
+strategy, studied in three stages: in the form he most plausibly means, across 120 other readings
+that keep all of his rules, and with the rules relaxed, optimized and filtered by machine learning.
+With realistic costs and risk-based sizing, I used January--August 2026 for development and kept
+September~1--November~12, 2026 as a lockbox examined once. On development data the strategy
+lost $-0.32R$ per trade over 263 trades. The best of the 120 interpretations, a 65-variant
+exploration ledger of relaxed rules, walk-forward parameter search and a meta-labeling random
+forest each found configurations that looked profitable in development, but none survived
+corrections for multiple testing (White's Reality Check $p = 0.20$ and $0.17$). On the lockbox, costs turned a slightly positive gross result
+($+0.16R$ per trade) into a loss ($-0.13R$). The machine-learning filter roughly halved the loss
+of the signals it was given ($-0.17R$ versus $-0.37R$ unfiltered) but remained negative
+($-4.5\%$ over 61 trades), and it beat random selections of the same size only at $p = 0.064$.
+No strategy tested earns a mean return significantly above zero.
+
+The conclusion is narrower than ``technical analysis does not work'': for this strategy, on
+these stocks, with retail costs, there is no detectable edge, and the methods that most easily
+manufacture one, parameter search and model selection on the same data, are exactly what the
+evaluation must guard against.

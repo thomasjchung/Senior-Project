@@ -1,0 +1,126 @@
+04:02:56 INFO LOCKBOX 2026-09-01..2026-11-12 (52 trading days)
+04:02:56 INFO loading scanner universe 2026-09-01..2026-11-12 (first time: downloads intraday bars and floats)
+04:06:38 INFO   239 candidate stock-days, 238 sessions (222s)
+04:06:39 INFO   Base (midterm tuned)         {'trades': 62, 'mean_r': -0.131, 'profit_factor': 0.84, 'return_pct': -5.53}
+04:06:40 INFO   Base, no costs               {'trades': 62, 'mean_r': 0.161, 'profit_factor': 1.07, 'return_pct': 2.17}
+04:06:40 INFO   Optimized (TPE on DEV)       {'trades': 12, 'mean_r': -0.482, 'profit_factor': 0.45, 'return_pct': -5.69}
+04:06:41 INFO   Candidate 1: fixed, signals 400-1330, break_high {'trades': 32, 'mean_r': 0.086, 'profit_factor': 1.06, 'return_pct': 1.11}
+04:06:42 INFO   Candidate 2: fixed + 04:00-13:30, exit on close below VWAP | hot market: gappers over prior 10 days above their running median {'trades': 8, 'mean_r': -0.524, 'profit_factor': 0.45, 'return_pct': -3.94}
+04:06:43 INFO   Candidate 3: opening range breakout 30min, stop at range mid, 2.0R | hot market: gappers over prior 10 days above their running median {'trades': 11, 'mean_r': 0.1, 'profit_factor': 1.15, 'return_pct': 0.99}
+04:06:43 INFO loading scanner universe 2026-09-01..2026-11-12 (first time: downloads intraday bars and floats)
+Traceback (most recent call last):
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/connectionpool.py", line 789, in urlopen
+    response = self._make_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/connectionpool.py", line 536, in _make_request
+    response = conn.getresponse()
+               ^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/connection.py", line 464, in getresponse
+    httplib_response = super().getresponse()
+                       ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/http/client.py", line 1386, in getresponse
+    response.begin()
+  File "/opt/anaconda3/lib/python3.11/http/client.py", line 325, in begin
+    version, status, reason = self._read_status()
+                              ^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/http/client.py", line 294, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+http.client.RemoteDisconnected: Remote end closed connection without response
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/opt/anaconda3/lib/python3.11/site-packages/requests/adapters.py", line 667, in send
+    resp = conn.urlopen(
+           ^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/connectionpool.py", line 843, in urlopen
+    retries = retries.increment(
+              ^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/util/retry.py", line 474, in increment
+    raise reraise(type(error), error, _stacktrace)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/util/util.py", line 38, in reraise
+    raise value.with_traceback(tb)
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/connectionpool.py", line 789, in urlopen
+    response = self._make_request(
+               ^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/connectionpool.py", line 536, in _make_request
+    response = conn.getresponse()
+               ^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/urllib3/connection.py", line 464, in getresponse
+    httplib_response = super().getresponse()
+                       ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/http/client.py", line 1386, in getresponse
+    response.begin()
+  File "/opt/anaconda3/lib/python3.11/http/client.py", line 325, in begin
+    version, status, reason = self._read_status()
+                              ^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/http/client.py", line 294, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+urllib3.exceptions.ProtocolError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/ml/evaluate.py", line 170, in <module>
+    main()
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/ml/evaluate.py", line 102, in main
+    prim_gated = [g for g in gated_sessions(config.PRIMARY_STRATEGY, start, end) if start <= g["day"] <= end]
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/ml/common.py", line 70, in gated_sessions
+    data = load_universe(criteria, config.TIMEFRAME, start, end, max_candidate_days=None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/backtest/universe.py", line 116, in load_universe
+    bars = load_intraday(list(zip(cands["symbol"], cands["day"])), timeframe)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/scanner/intraday.py", line 37, in load_intraday
+    for day, symbols, bars in pool.map(lambda item: _fetch_day(timeframe, *item), by_day.items()):
+  File "/opt/anaconda3/lib/python3.11/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/concurrent/futures/_base.py", line 456, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/opt/anaconda3/lib/python3.11/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/scanner/intraday.py", line 37, in <lambda>
+    for day, symbols, bars in pool.map(lambda item: _fetch_day(timeframe, *item), by_day.items()):
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/scanner/intraday.py", line 17, in _fetch_day
+    bars.update(fetch_intraday_bars(symbols[i:i + SYMBOLS_PER_REQUEST], timeframe, day))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/scanner/alpaca_market.py", line 121, in fetch_intraday_bars
+    resp = get_client().get_stock_bars(StockBarsRequest(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/alpaca/data/historical/stock.py", line 101, in get_stock_bars
+    raw_bars = self._data_get(
+               ^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/alpaca/data/historical/stock.py", line 347, in _data_get
+    response = self.get(path=path, data=params, api_version=api_version)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/alpaca/common/rest.py", line 221, in get
+    return self._request("GET", path, data, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/alpaca/common/rest.py", line 129, in _request
+    return self._one_request(method, url, opts, retry)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/alpaca/common/rest.py", line 193, in _one_request
+    response = self._session.request(method, url, **opts)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/requests/sessions.py", line 589, in request
+    resp = self.send(prep, **send_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/requests/sessions.py", line 703, in send
+    r = adapter.send(request, **kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/anaconda3/lib/python3.11/site-packages/requests/adapters.py", line 682, in send
+    raise ConnectionError(err, request=request)
+requests.exceptions.ConnectionError: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))

@@ -1,0 +1,57 @@
+11:00:13 INFO === dataset ===
+11:00:13 INFO building dev dataset 2026-01-01..2026-08-31
+11:00:13 INFO loading scanner universe 2026-01-01..2026-08-31 (first time: downloads intraday bars and floats)
+11:00:46 INFO   1314 candidate stock-days, 1313 sessions (33s)
+11:00:53 INFO   3964 signals, 30.3% profitable after costs, mean R -0.869 (40s)
+11:00:53 INFO wrote /Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/ml/results/dataset.json
+11:00:53 INFO === meta_label ===
+11:00:55 INFO 3964 signals; 5 walk-forward folds; out-of-fold period 2026-02-12..2026-08-31
+11:00:56 INFO loading scanner universe 2026-01-01..2026-08-31 (first time: downloads intraday bars and floats)
+11:01:09 INFO   823 candidate stock-days, 822 sessions (13s)
+11:01:11 INFO model logistic_regression
+11:01:11 INFO   fold 1: train 513, test 472, AUC 0.5048
+11:01:11 INFO   fold 2: train 941, test 777, AUC 0.5048
+11:01:12 INFO   fold 3: train 1716, test 776, AUC 0.4953
+11:01:13 INFO   fold 4: train 2525, test 602, AUC 0.5502
+11:01:14 INFO   fold 5: train 3121, test 821, AUC 0.539
+11:01:17 INFO model xgboost
+11:01:18 INFO   fold 1: train 513, test 472, AUC 0.5178
+11:01:18 INFO   fold 2: train 941, test 777, AUC 0.5459
+11:01:19 INFO   fold 3: train 1716, test 776, AUC 0.5326
+11:01:19 INFO   fold 4: train 2525, test 602, AUC 0.5109
+11:01:20 INFO   fold 5: train 3121, test 821, AUC 0.5913
+11:01:22 INFO model random_forest
+11:01:22 INFO   fold 1: train 513, test 472, AUC 0.5084
+11:01:30 INFO   fold 2: train 941, test 777, AUC 0.5547
+11:01:38 INFO   fold 3: train 1716, test 776, AUC 0.5262
+11:01:46 INFO   fold 4: train 2525, test 602, AUC 0.5132
+11:01:54 INFO   fold 5: train 3121, test 821, AUC 0.5798
+11:02:03 INFO selected logistic_regression, taking the top 30% of signals
+11:02:03 INFO wrote /Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/ml/results/meta_label.json
+11:02:03 INFO === optimize ===
+11:02:06 INFO base strategy on DEV: {'trades': 263, 'win_rate': 30.4, 'mean_r': -0.319, 'median_r': -1.06, 'sum_r': -83.77, 't_stat': -3.5, 'profit_factor': 0.74, 'pnl': -3408.75, 'pnl_ex_top3': -3972.44}
+11:02:06 INFO sensitivity sweeps
+11:02:24 INFO   sensitivity max_retrace_pct: mean R [-0.391, -0.314, -0.312, -0.319, -0.318, -0.305, -0.301]
+11:02:42 INFO   sensitivity min_move_pct: mean R [-0.347, -0.319, -0.325, -0.291, -0.264, -0.204, -0.155]
+11:02:58 INFO   sensitivity max_bars: mean R [-0.358, -0.28, -0.319, -0.32, -0.311, -0.311]
+11:03:17 INFO   sensitivity lookback: mean R [-0.265, -0.277, -0.319, -0.318, -0.239, -0.323, -0.349]
+11:03:34 INFO   sensitivity green_ratio: mean R [-0.302, -0.303, -0.319, -0.291, -0.303, -0.466, -0.509]
+11:03:50 INFO   sensitivity vwap_bars: mean R [-0.34, -0.364, -0.319, -0.319, -0.296, -0.268]
+11:04:05 INFO   sensitivity ema_bars: mean R [-0.307, -0.315, -0.319, -0.316, -0.32, -0.294]
+11:04:23 INFO   sensitivity max_wick_pct: mean R [-0.481, -0.29, -0.319, -0.336, -0.343, -0.318, -0.335]
+11:04:40 INFO   sensitivity reward_risk: mean R [-0.371, -0.324, -0.319, -0.281, -0.342, -0.297, -0.35]
+11:04:56 INFO   sensitivity max_risk_pct: mean R [-0.737, -0.309, -0.327, -0.319, -0.319, -0.319]
+11:05:01 INFO   sensitivity entry_trigger: mean R [-0.319, -0.103]
+11:05:30 INFO   WF 2026-03-31->2026-04-01 tpe: train t=0.05, test {'trades': 17, 'win_rate': 23.5, 'mean_r': 0.036, 'median_r': -1.07, 'sum_r': 0.61, 't_stat': 0.07, 'profit_factor': 1.1, 'pnl': 135.39, 'pnl_ex_top3': -1012.11} (29s)
+11:06:01 INFO   WF 2026-03-31->2026-04-01 random: train t=-0.84, test {'trades': 20, 'win_rate': 20.0, 'mean_r': -0.289, 'median_r': -1.09, 'sum_r': -5.79, 't_stat': -0.68, 'profit_factor': 0.8, 'pnl': -293.65, 'pnl_ex_top3': -1292.07} (30s)
+11:06:45 INFO   WF 2026-04-30->2026-05-01 tpe: train t=0.79, test {'trades': 9, 'win_rate': 66.7, 'mean_r': 0.83, 'median_r': 1.7, 'sum_r': 7.47, 't_stat': 1.74, 'profit_factor': 3.33, 'pnl': 758.48, 'pnl_ex_top3': 185.82} (44s)
+11:07:31 INFO   WF 2026-04-30->2026-05-01 random: train t=0.33, test {'trades': 11, 'win_rate': 54.5, 'mean_r': 0.724, 'median_r': 2.1, 'sum_r': 7.96, 't_stat': 1.39, 'profit_factor': 2.42, 'pnl': 796.11, 'pnl_ex_top3': 85.79} (46s)
+11:08:30 INFO   WF 2026-05-29->2026-06-01 tpe: train t=-0.10, test {'trades': 13, 'win_rate': 15.4, 'mean_r': -0.357, 'median_r': -1.05, 'sum_r': -4.64, 't_stat': -0.71, 'profit_factor': 0.68, 'pnl': -343.06, 'pnl_ex_top3': -1004.55} (58s)
+11:09:27 INFO   WF 2026-05-29->2026-06-01 random: train t=0.39, test {'trades': 16, 'win_rate': 12.5, 'mean_r': -0.584, 'median_r': -1.04, 'sum_r': -9.35, 't_stat': -1.86, 'profit_factor': 0.36, 'pnl': -905.45, 'pnl_ex_top3': -1329.6} (58s)
+11:10:43 INFO   WF 2026-06-30->2026-07-01 tpe: train t=-0.36, test {'trades': 11, 'win_rate': 18.2, 'mean_r': -0.214, 'median_r': -1.06, 'sum_r': -2.35, 't_stat': -0.36, 'profit_factor': 0.81, 'pnl': -182.48, 'pnl_ex_top3': -868.92} (75s)
+11:11:55 INFO   WF 2026-06-30->2026-07-01 random: train t=-0.02, test {'trades': 13, 'win_rate': 30.8, 'mean_r': 0.316, 'median_r': -1.03, 'sum_r': 4.11, 't_stat': 0.53, 'profit_factor': 1.4, 'pnl': 387.55, 'pnl_ex_top3': -645.3} (72s)
+11:13:19 INFO   WF 2026-07-31->2026-08-03 tpe: train t=1.09, test {'trades': 5, 'win_rate': 40.0, 'mean_r': 0.382, 'median_r': -1.02, 'sum_r': 1.91, 't_stat': 0.44, 'profit_factor': 1.59, 'pnl': 184.76, 'pnl_ex_top3': -213.07} (84s)
+11:14:44 INFO   WF 2026-07-31->2026-08-03 random: train t=0.66, test {'trades': 7, 'win_rate': 28.6, 'mean_r': -0.764, 'median_r': -1.04, 'sum_r': -5.35, 't_stat': -0.81, 'profit_factor': 0.77, 'pnl': -106.39, 'pnl_ex_top3': -420.82} (85s)
+11:14:44 INFO final search on all of DEV (120 trials)
+14:25:04 INFO best on DEV: t=1.45 {'trades': 47, 'win_rate': 57.4, 'mean_r': 0.226, 'median_r': 0.97, 'sum_r': 10.61, 't_stat': 1.45, 'profit_factor': 1.58, 'pnl': 1109.14, 'pnl_ex_top3': 696.13}; Reality Check p=0.857 (naive p=0.082)
+14:25:04 INFO wrote /Users/thomaschung/Everything-Else/Personal_Code_Projects/Senior-Project/backend/ml/results/optimize.json

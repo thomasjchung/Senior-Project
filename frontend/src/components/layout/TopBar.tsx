@@ -5,6 +5,7 @@ const TABS: { key: AppTab; label: string }[] = [
   { key: "scanner", label: "Scanner" },
   { key: "strategy", label: "Strategy" },
   { key: "results", label: "Results" },
+  { key: "ml", label: "ML" },
 ];
 
 export default function TopBar() {

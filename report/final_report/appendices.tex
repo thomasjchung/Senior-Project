@@ -1,0 +1,65 @@
+\section{Momentum Pullback Strategy Configuration}
+
+Strategies are stored and sent to the backend as JSON. The listing below is the momentum pullback
+template exactly as the frontend generates it (some rule parameters omitted for brevity; omitted
+parameters take their default values).
+
+\begin{lstlisting}
+{
+  "name": "Momentum pullback",
+  "style": "ross_momentum",
+  "direction": "long",
+  "position_size_pct": 10,
+  "universe": {
+    "type": "scanner",
+    "regular_hours_only": true,
+    "criteria": {
+      "min_price": 3, "max_price": 20, "min_change_pct": 30,
+      "min_rvol": 5, "min_volume": null, "max_float": 10000000,
+      "avg_volume_days": 30, "include_unknown_float": false
+    }
+  },
+  "entry_rules": [
+    {"type": "pullback", "params": {"max_retrace_pct": 50, "lookback": 20,
+                                    "min_bars": 1, "max_bars": 6}},
+    {"type": "green_volume", "params": {"ratio": 1, "lookback": 10}},
+    {"type": "holds_above", "params": {"line": "VWAP", "bars": 5, "use": "close"}},
+    {"type": "holds_above", "params": {"line": "EMA", "length": 9, "bars": 5,
+                                       "use": "close"}},
+    {"type": "no_topping_tail", "params": {"max_wick_pct": 50, "bars": 3}}
+  ],
+  "entry_conditions": [],
+  "exit_conditions": [],
+  "logic": "AND",
+  "entry_trigger": "confirmed_break",
+  "stop_type": "pullback_low",
+  "stop_loss_pct": null,
+  "reward_risk": 2,
+  "take_profit_pct": null,
+  "exit_end_of_day": true
+}
+\end{lstlisting}
+
+\section{Backend API}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Method & Endpoint & Purpose \\
+\midrule
+GET & \texttt{/api/data/bars} & Bars for one symbol and timeframe (cached) \\
+GET & \texttt{/api/data/symbols/search} & Ticker search for the symbol box \\
+GET/POST/PUT/DELETE & \texttt{/api/strategies} & Saved strategies \\
+POST & \texttt{/api/backtest/run} & Run and save a backtest \\
+GET & \texttt{/api/backtest/runs} & List saved runs \\
+GET/PATCH/DELETE & \texttt{/api/backtest/runs/<id>} & One run: full settings and results; notes \\
+POST & \texttt{/api/scanner/live} & Scan today's top gainers \\
+POST & \texttt{/api/scanner/historical} & Scan every stock at a past date's close \\
+GET & \texttt{/api/scanner/history/status} & Market history coverage and download progress \\
+POST & \texttt{/api/scanner/history/sync} & Download whole-market history for a date range \\
+\bottomrule
+\end{tabularx}
+\caption{Main backend endpoints.}
+\end{table}
