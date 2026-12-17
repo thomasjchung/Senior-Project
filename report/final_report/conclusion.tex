@@ -6,8 +6,10 @@ built a platform to answer these questions: an interactive charting and backtest
 library of composable pattern rules and strategy templates, a whole-market scanner with a
 point-in-time universe backtester, a persistent record of every experiment, and an offline pipeline
 for meta-labeling, parameter optimization and a single lockbox evaluation. I then used it to study a
-widely promoted small-cap momentum strategy. Table~\ref{tab:rq-status} gives the answer to each
-research question.
+widely promoted small-cap momentum strategy in three stages: first in the form its author most
+plausibly means, then across 120 other faithful readings of its rules, and finally with its rules
+relaxed, optimized and filtered by machine learning. Table~\ref{tab:rq-status} gives the answer to
+each research question.
 
 \begin{table}[ht]
 \centering
@@ -25,12 +27,12 @@ RQ2: sensitivity to thresholds & Most rule thresholds matter little; the time of
   by two orders of magnitude (Experiments~1 and~5). \\
 RQ3: supervised learning & Partly. A random forest separates bad signals from very bad ones
   (AUC 0.53 on DEV, 0.55 on the lockbox; better than random picks at $p = 0.013$ and $0.064$), but
-  the signals it approves still lose money. \\
+  the signals it approves still lose money (Experiment~9). \\
 RQ4: parameter optimization & Search moves the strategy from a clear loss to roughly break-even
   out of sample; Bayesian search did not beat random search, and the best configuration fails the
-  Reality Check ($p = 0.20$) and lost money on the lockbox. \\
+  Reality Check ($p = 0.20$) and lost money on the lockbox (Experiments~6 and~8). \\
 RQ5: out-of-sample persistence & No. Every improvement found on development data shrank or
-  reversed on held-out data, in both the midterm and the final experiments. \\
+  reversed on held-out data, in Stage~1's held-out check (Experiment~2) and on the lockbox. \\
 \bottomrule
 \end{tabularx}
 \caption{Answers to the research questions.}
@@ -42,22 +44,22 @@ RQ5: out-of-sample persistence & No. Every improvement found on development data
 \paragraph{The result is narrower than ``technical analysis does not work''.} The evidence covers one
 strategy family, on low-float U.S. small caps, traded from 5-minute bars with retail costs, over
 about ten months of 2026. Within that scope there is no detectable edge. Because the lockbox holds
-only 62 trades of the base strategy, it can rule out large edges but not one of $+0.1R$--$0.2R$
+only 62 trades of the baseline interpretation, it can rule out large edges but not one of $+0.1R$--$0.2R$
 per trade (Section~\ref{sec:exp-lockbox}). ``Could not detect'' is a different statement from
 ``does not exist'', and the distinction matters for any reader tempted to generalize.
 
-\paragraph{Costs are the decisive factor.} The base strategy's gross result on the lockbox was
+\paragraph{Costs are the decisive factor.} The baseline's gross result on the lockbox was
 slightly positive. Slippage of a couple of cents per share, on stocks priced at a few dollars with
 stops a few percent away, costs about $0.3R$ per trade, more than any gross edge measured.
 Promotional material that shows trades without costs is therefore showing a different strategy from
 the one a retail trader can execute.
 
 \paragraph{Search manufactures edges.} The most consistent finding of the project is that the
-configurations that look best on development data are the ones most likely to fail. In the midterm,
-the best of a dozen hand-tuned variants fell from a profit factor of 1.27 to 0.98 on held-out data.
-In the final experiments, the 120-trial optimizer found a configuration with $+0.76R$ per trade and
-a naive $p$-value of 0.009, and the 65-variant ledger produced 42 variants with positive means;
-the optimized and promoted variants then had the two worst results per trade on the lockbox. Without a lockbox and a
+configurations that look best on development data are the ones most likely to fail. In Stage~1,
+the best of a dozen hand-chosen variants fell from a profit factor of 1.27 to 0.98 on held-out data.
+In Stage~2, the best of 120 interpretations of the rules had $+0.76R$ per trade and
+a naive $p$-value of 0.009, and in Stage~3 the 65-variant ledger produced 42 variants with positive means;
+the best interpretation and the promoted variant then had the two worst results per trade on the lockbox. Without a lockbox and a
 correction for the number of variants tried, this project could easily have reported a profitable
 strategy.
 
@@ -77,9 +79,9 @@ of variants, and with it the risk of data snooping.
 \section{Limitations}
 
 \begin{itemize}
-  \item \textbf{Lockbox overlap.} The base strategy was designed in the midterm on August--October
+  \item \textbf{Lockbox overlap.} The baseline interpretation was chosen in Experiment~1 on August--October
         2026, which overlaps the first half of the lockbox. The machine-learning model, the optimizer
-        and the ledger candidates never saw the lockbox, but the base strategy's lockbox result is not
+        and the ledger candidates never saw the lockbox, but the baseline's lockbox result is not
         fully out of sample. A cleaner test would use older history (for example 2025) as the lockbox.
   \item \textbf{Short history.} Development and lockbox together cover about ten months of a single
         market regime.

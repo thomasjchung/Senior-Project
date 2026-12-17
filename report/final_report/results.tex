@@ -1,64 +1,95 @@
-This chapter presents the platform (Section~\ref{sec:platform}), the checks used to validate it
-(Section~\ref{sec:validation}), the exploratory experiments from the first half of the semester
-(Sections~\ref{sec:exp-design}--\ref{sec:exp-spy}) and the final experiments
-(Sections~\ref{sec:exp-dev}--\ref{sec:exp-lockbox}).
+This chapter first gives an overview of the experiments and how they fit together
+(Section~\ref{sec:overview}), then validates the platform (Section~\ref{sec:validation}) and
+presents the results stage by stage (Sections~\ref{sec:stage1}--\ref{sec:stage3}), ending with
+the lockbox evaluation (Section~\ref{sec:exp-lockbox}).
 
-Experiments 1--3 use the midterm settings: backtests start with \$10,000, commit 10\% of available
-cash to each trade, ignore transaction costs and, for scanner strategies, use the Ross Cameron
-screening criteria of Chapter~\ref{ch:background} with a 30-day relative-volume average. They are
-kept because they motivated the design of the final experiments, but their numbers are optimistic.
-Experiments 4--9 use the costs, risk-based sizing and periods of
-Sections~\ref{sec:costs}--\ref{sec:pipeline}. Results are expressed mainly in R multiples per
-trade, net of costs, because R does not depend on position size.
+\section{Overview of the Experiments}
+\label{sec:overview}
 
-\section{The Platform}
-\label{sec:platform}
+The experiments follow the three stages set out in the introduction (Figure~\ref{fig:stages}).
+Stage~1 tests the strategy in the form I believe Ross Cameron most plausibly means it. Stage~2
+asks whether some other faithful reading of his rules works better. Stage~3 drops the requirement
+to stay faithful to his rules and asks whether relaxing them, optimizing them or filtering their
+signals with machine learning can produce an edge. Each stage was started because the previous one
+found no edge. Every candidate that any stage produced was then frozen and evaluated once on the
+lockbox. Table~\ref{tab:experiments} lists each experiment, what it does and why.
 
-Figures~\ref{fig:chart}--\ref{fig:results} show the main screens. Figure~\ref{fig:chart} is the chart
-view opened from a backtest trade: the entry is marked with an arrow and the exit with the trade's
-percentage result. Figure~\ref{fig:scanner} shows a past-date scan with the Ross Cameron preset.
-Figures~\ref{fig:styles} and~\ref{fig:builder} show the strategy builder, and
-Figure~\ref{fig:results} the saved run history.
-
-\begin{figure}[p]
+\begin{figure}[tbp]
 \centering
-\includegraphics[width=\textwidth]{chart.png}
-\caption{Chart view of a backtest trade (CDTG, August 19, 2026, 5-minute candles) with a 20-period
-SMA overlay, the RSI pane and the drawing toolbar. The trade was entered at \$5.87 on the break of a
-signal candle's high and exited at its 3{:}1 target of \$7.94 (+35\%). The time axis is in UTC.}
-\label{fig:chart}
+\begin{tikzpicture}[font=\small,
+  stage/.style={draw, rounded corners, align=left, text width=112mm, inner sep=6pt},
+  lock/.style={draw, rounded corners, align=left, text width=112mm, inner sep=6pt, fill=red!12},
+  arr/.style={-{Stealth[length=2.5mm]}, thick}]
+  \node[stage, fill=orange!12] (s1) at (0,0) {\textbf{Stage 1: the strategy as described}\\[2pt]
+    Build the open platform; formalize Cameron's rules and test them, alongside other promoted
+    strategies.\\[2pt]
+    \footnotesize Exp.\ 1 formalization \quad Exp.\ 2 held-out check \quad Exp.\ 3 strategies on SPY
+    \quad Exp.\ 4 baseline with costs};
+  \node[stage, fill=blue!10, below=7mm of s1] (s2) {\textbf{Stage 2: other readings of the same rules}\\[2pt]
+    Keep every rule; vary what each could mean numerically.\\[2pt]
+    \footnotesize Exp.\ 5 sensitivity of each threshold \quad Exp.\ 6 search of 120 interpretations};
+  \node[stage, fill=green!10, below=7mm of s2] (s3) {\textbf{Stage 3: relax, optimize, learn}\\[2pt]
+    Drop the requirement to follow the rules exactly.\\[2pt]
+    \footnotesize Exp.\ 7 relaxing the rules (ledger) \quad Exp.\ 8 walk-forward optimization
+    \quad Exp.\ 9 meta-labeling};
+  \node[lock, below=10mm of s3] (lb) {\textbf{Lockbox (Exp.\ 10):} every frozen candidate, evaluated
+    once on September 1 -- November 12, 2026};
+  \draw[arr] (s1) -- node[right, font=\footnotesize]{no edge} (s2);
+  \draw[arr] (s2) -- node[right, font=\footnotesize]{no edge} (s3);
+  \path (s1.east) ++(8mm,0) coordinate (rail);
+  \foreach \n in {s1,s2,s3} \draw[thick] (\n.east) -- (\n.east -| rail);
+  \draw[arr] (rail) |- node[pos=0.25, right, font=\footnotesize, align=left]{frozen\\ candidates} (lb.east);
+\end{tikzpicture}
+\caption{How the experiments fit together. Each stage was started because the previous one found
+no edge; the candidates from all three stages were frozen and evaluated once on the lockbox.}
+\label{fig:stages}
 \end{figure}
 
-\begin{figure}[p]
+\begin{table}[tbp]
 \centering
-\includegraphics[width=\textwidth]{scanner.png}
-\caption{Past-date scan for September 16, 2026 with the Ross Cameron criteria. Two of
-roughly 12,000 stocks qualified at the close.}
-\label{fig:scanner}
-\end{figure}
+\small
+\begin{tabularx}{\textwidth}{@{}lXXc@{}}
+\toprule
+Exp. & What it does & Purpose & RQ \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Stage 1: the strategy as described}} \\
+1 & Implements Cameron's rules as stated, then the implementation choices his words leave open
+    (candle interval, entry trigger, pre-market), on Aug--Oct 2026 & Find the most plausible
+    working form of the strategy, and see how much the open choices matter & 1, 2 \\
+2 & Re-runs four Experiment~1 configurations on Jan--Jul 2026 & Check whether the choices made by
+    looking at Aug--Oct carry over to unseen data & 5 \\
+3 & Tests four strategy templates from the literature and practitioners on SPY daily bars &
+    Contrast the small-cap setting with a broad index and buy-and-hold & 1 \\
+4 & Re-tests the chosen form (the \emph{baseline interpretation}) with realistic costs and
+    risk-based sizing on DEV & Establish the honest starting point for Stages 2 and 3 & 1 \\
+\multicolumn{4}{@{}l}{\emph{Stage 2: other readings of the same rules}} \\
+5 & Varies each threshold of the baseline one at a time & Find which numbers in the rules matter
+    & 2 \\
+6 & Searches 120 combinations of thresholds, keeping every rule, with a Reality Check & Ask whether
+    any faithful reading of the rules has an edge & 2, 4 \\
+\multicolumn{4}{@{}l}{\emph{Stage 3: relax, optimize, learn}} \\
+7 & Records 65 relaxed and alternative variants in a ledger with a fixed promotion rule & Look for
+    any strategy in this setting, while counting every try & 1, 4 \\
+8 & Optimizes on past months and trades the winner on the next, with TPE and random search &
+    Test optimization as a trader would actually use it & 4 \\
+9 & Trains classifiers to decide which signals of a relaxed strategy to take & Ask whether price and
+    volume features separate good signals from bad & 3 \\
+\multicolumn{4}{@{}l}{\emph{Final evaluation}} \\
+10 & Evaluates every frozen candidate once on the lockbox & Check whether anything found in
+    development persists & 1, 5 \\
+\bottomrule
+\end{tabularx}
+\caption{The experiments, in the order of the three stages.}
+\label{tab:experiments}
+\end{table}
 
-\begin{figure}[p]
-\centering
-\includegraphics[width=\textwidth]{styles.png}
-\caption{Choosing a strategy style. Each card fills in rules that remain fully editable.}
-\label{fig:styles}
-\end{figure}
-
-\begin{figure}[p]
-\centering
-\includegraphics[width=\textwidth]{builder.png}
-\caption{The momentum pullback template in the strategy builder: setup rules (one expanded to show
-its parameters), indicator conditions, and entry and risk settings.}
-\label{fig:builder}
-\end{figure}
-
-\begin{figure}[p]
-\centering
-\includegraphics[width=\textwidth]{results.png}
-\caption{Results page with the saved run history on the left. Each run keeps its configuration,
-metrics, trades, equity curve and notes.}
-\label{fig:results}
-\end{figure}
+Experiments 1--3 use the platform's original settings: backtests start with \$10,000, commit 10\% of
+available cash to each trade, ignore transaction costs and, for scanner strategies, use the Ross
+Cameron screening criteria of Chapter~\ref{ch:background} with a 30-day relative-volume average.
+Their numbers are therefore optimistic, and their role is to choose and question the form of the
+strategy rather than to measure its profit. Experiments 4--10 use the costs, risk-based sizing and
+periods of Sections~\ref{sec:costs}--\ref{sec:pipeline}. Results are expressed mainly in R multiples
+per trade, net of costs, because R does not depend on position size.
 
 \section{Validation}
 \label{sec:validation}
@@ -91,18 +122,30 @@ each component against cases with known answers before running experiments.
         rewritten to group by the Eastern-time trading date.
 \end{itemize}
 
-\section{Experiment 1: Formalizing the Momentum Pullback Strategy}
+\section{Stage 1: The Strategy as Described}
+\label{sec:stage1}
+
+Stage~1 uses the platform described in Chapter~\ref{ch:methodology}
+(Figures~\ref{fig:chart}--\ref{fig:settings}) to test Cameron's strategy in the form I believe he
+most plausibly means, alongside other promoted strategies.
+
+\subsection{Experiment 1: Formalizing the Momentum Pullback Strategy}
 \label{sec:exp-design}
 
-The first experiment asks how a strategy that is described in words performs once it is made
-precise, and how much the result depends on details the verbal description leaves open (RQ1 and
-RQ2). I backtested the momentum pullback template and fourteen variants on scanner-selected stocks
+\paragraph{Purpose and design.} Cameron describes his strategy in words, so before it can be tested
+it has to be written as rules, and the words leave several choices open: the candle interval, what
+counts as ``confirmation'', and whether pre-market trading is allowed. This experiment implements
+the six rules exactly as described, then tries the most natural answers to each open choice, to
+find the form of the strategy that he most plausibly means and that trades often enough to
+evaluate, and to measure how much these choices matter (RQ1 and RQ2). As a comparison, three other
+popular rules are applied to the same stocks. I backtested the momentum pullback template and fourteen variants on scanner-selected stocks
 from August 1 to October 25, 2026 (59 trading days). Over this period 230 stocks on 334 stock-days
 could have met the screening criteria at some point in the day.
 
 Table~\ref{tab:exp1} reports the results and Figure~\ref{fig:equity} shows selected equity curves.
 ``Tuned'' denotes the 5-minute version with the break-of-high trigger and pre-market trading, the
-best combination of the first five rows.
+best combination of the first five rows. It became the \emph{baseline interpretation} used in
+every later experiment.
 
 \begin{table}[ht]
 \centering
@@ -186,11 +229,12 @@ against a total profit of \$1,005; without them the strategy loses \$485. The sa
 configurations. The monthly results are also inconsistent: the 3{:}1 configuration gained \$658 in
 August, lost \$739 in September and gained \$1,086 in October.
 
-\section{Experiment 2: Out-of-Sample Evaluation}
+\subsection{Experiment 2: Held-Out Check of the Formalization}
 \label{sec:exp-holdout}
 
-The configurations in Experiment~1 were chosen by looking at August--October results. To test
-whether the choices generalize (RQ5), I re-ran four of them on January 1 -- July 31, 2026, data
+\paragraph{Purpose and design.} The configurations in Experiment~1 were chosen by looking at
+August--October results, so their ranking may reflect luck. To test whether the choices generalize
+(RQ5), I re-ran four of them on January 1 -- July 31, 2026, data
 that played no role in choosing them, using the run history's ``load these settings'' feature. Over
 this period 387 stocks on 708 stock-days could have qualified.
 
@@ -230,10 +274,13 @@ the shaded months were used to choose the configuration.}
 \label{fig:monthly}
 \end{figure}
 
-\section{Experiment 3: Strategy Styles on a Broad Index}
+\subsection{Experiment 3: Other Strategies on a Broad Index}
 \label{sec:exp-spy}
 
-As a contrast with the small-cap setting, four strategy templates were tested on daily bars of the
+\paragraph{Purpose and design.} Cameron's strategy is one of many promoted online, and the
+academic literature has its own long list of technical rules \cite{brock1992simple,park2007technical}.
+As a contrast with the small-cap setting, four strategy templates of the kind found in both were
+tested on daily bars of the
 SPDR S\&P 500 ETF (SPY) from January 2021 to October 2026, against buying and holding the ETF
 (Table~\ref{tab:spy}).
 
@@ -260,16 +307,20 @@ Because each trade commits only 10\% of capital and the strategies are out of th
 time, the returns are not directly comparable with buy-and-hold. Even so, scaling the best rule to
 full investment would give a return of roughly 13\%, an order of magnitude below simply holding the
 index. Three of the four rules have profit factors above 1, but over 6 to 57 trades in almost six
-years these differences are not distinguishable from chance. A proper comparison requires
-exposure-adjusted benchmarks, which are part of the plan for the second half of the semester.
+years these differences are not distinguishable from chance. A proper comparison requires an exposure-adjusted benchmark, which the lockbox evaluation
+(Experiment~10) uses.
 
-\section{Experiment 4: The Base Strategy with Costs}
+\subsection{Experiment 4: The Baseline Interpretation with Costs}
 \label{sec:exp-dev}
 
-With costs and risk-based sizing, the base strategy is a clear loser on DEV: 263 trades, a win rate
+\paragraph{Purpose and design.} Experiments 1--3 ignored costs. This experiment re-tests the
+baseline interpretation on DEV with slippage and risk-based sizing (Section~\ref{sec:costs}), to
+establish the honest starting point for Stages~2 and~3.
+
+\paragraph{Results.} With costs and risk-based sizing, the baseline is a clear loser on DEV: 263 trades, a win rate
 of 30.4\%, a mean of $-0.319R$ per trade ($t = -3.50$), a profit factor of 0.74 and a return of
-$-34.1\%$ with a maximum drawdown of $-36.9\%$. The high-recall primary strategy used for
-meta-labeling produced 3,591 signals on 369 stocks over 161 trading days; 31.4\% were profitable
+$-34.1\%$ with a maximum drawdown of $-36.9\%$. The relaxed primary strategy used for
+meta-labeling in Stage~3 produced 3,591 signals on 369 stocks over 161 trading days; 31.4\% were profitable
 after costs and the mean was $-0.280R$. Most trades end at the stop (2,365 of 3,591), 1,030 reach
 the target and 196 are closed at the end of the day.
 
@@ -277,10 +328,25 @@ The comparison that matters most is the lockbox result of the same 62 trades wit
 costs (Table~\ref{tab:lockbox}): $+0.161R$ per trade gross and $-0.131R$ net. Costs of
 roughly $0.3R$ per trade are larger than any gross edge measured in this project.
 
-\section{Experiment 5: Sensitivity to Thresholds (RQ2)}
+This is where Stage~1 ends: the strategy, in the form I believe Cameron most plausibly means,
+does not make money once it is tested honestly.
+
+\section{Stage 2: Other Readings of the Same Rules}
+\label{sec:stage2}
+
+Stage~1 found no edge in the baseline interpretation, but the baseline is only one reading of
+Cameron's words. Stage~2 keeps every rule and asks whether a different reading of the numbers in
+them works.
+
+\subsection{Experiment 5: Sensitivity to Each Threshold}
 \label{sec:exp-sens}
 
-Figure~\ref{fig:sensitivity} varies one parameter of the base strategy at a time on DEV. Most rule
+\paragraph{Purpose and design.} Each of Cameron's rules contains a number his words do not fix:
+how shallow is a ``shallow'' pullback, how long must price hold above VWAP. This experiment varies
+one threshold of the baseline at a time on DEV, keeping the others fixed, to see which readings
+matter (RQ2).
+
+\paragraph{Results.} Figure~\ref{fig:sensitivity} shows the result. Most rule
 thresholds barely matter: across retracement limits of 30--75\%, targets of 1:1 to 4:1, and the
 VWAP and EMA hold lengths, the mean stays between about $-0.27R$ and $-0.39R$. Three choices matter
 much more:
@@ -299,15 +365,92 @@ DEV, so each is itself a test that must be counted.
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\textwidth]{sensitivity.pdf}
-\caption{Mean net R per trade on DEV as one parameter of the base strategy varies; orange marks the
-midterm value. Only signal timing and the minimum stop distance move the mean close to zero.}
+\caption{Mean net R per trade on DEV as one parameter of the baseline varies; orange marks the
+baseline value. Only signal timing and the minimum stop distance move the mean close to zero.}
 \label{fig:sensitivity}
 \end{figure}
 
-\section{Experiment 6: Meta-Labeling (RQ3)}
+\subsection{Experiment 6: Searching 120 Interpretations of the Rules}
+\label{sec:exp-interp}
+
+\paragraph{Purpose and design.} Experiment~5 changes one threshold at a time, but the readings
+could interact. This experiment searches 120 combinations of the fourteen thresholds on all of DEV
+with Bayesian optimization (Section~\ref{sec:pipeline}). Every combination keeps all six of
+Cameron's rules, so each is a different but faithful reading of what he could mean. It asks whether
+any such reading has an edge, and because the best of 120 tries will look good by chance, the
+answer is judged with White's Reality Check (RQ2, RQ4).
+
+\paragraph{Results.} The best interpretation had 39 trades, a 51.3\% win rate, $+0.762R$ per trade, a profit factor of 2.38 and
+a return of $+32.6\%$ ($t = 2.61$). It restricts signals to before 11:30, requires a stop at least
+2.2\% below the entry and a larger prior move (8.1\%), and holds above the 9 EMA for 9 bars. Taken
+alone, its daily returns look significant ($p = 0.009$). White's Reality Check over all 120 trials
+gives $p = 0.196$: a best-of-120 result this good is not unusual when none of the configurations
+has an edge. Two of its four distinctive settings, the time window and the minimum stop distance, are the
+practical choices that go beyond Cameron's own rules. Its lockbox result
+(Section~\ref{sec:exp-lockbox}) confirms that it is not a real edge. This ends Stage~2: no reading of
+the rules, among 120 tried, is distinguishable from luck.
+
+\section{Stage 3: Relaxing, Optimizing and Learning}
+\label{sec:stage3}
+
+Stage~2 found no faithful reading of the rules with an edge. Stage~3 asks a broader question:
+setting aside what Cameron says, can any strategy be found in this setting by relaxing his rules,
+optimizing their parameters or filtering their signals with machine learning?
+
+\subsection{Experiment 7: Relaxing the Rules}
+\label{sec:exp-explore}
+
+\paragraph{Purpose and design.} Stage~3 sets aside the requirement to follow Cameron's rules. This
+experiment tries relaxed and alternative versions on DEV: fixes to the baseline, other setups on
+the same stocks, other exits, narrower universes and market-regime filters. Because open-ended
+exploration is exactly how false edges are found, every variant is recorded in a ledger with a
+promotion rule fixed in advance (Section~\ref{sec:pipeline}), and the whole ledger is judged with
+the Reality Check (RQ1, RQ4).
+
+\paragraph{Results.} The ledger holds 65 variants in six families: 18 alternative setups, 13 fixes to the baseline,
+12 market-regime filters, 10 neighbours of an opening-range breakout, 7 exit rules and 5 universe
+restrictions. On all of DEV, 42 of them had a positive mean R, but only 9 were positive in both
+halves, and only one met the full promotion rule: the fixed baseline limited to 04:00--13:30,
+exiting on a close below VWAP, traded only when the number of recent gappers is above its running
+median (``hot market''). Its DEV mean was $+1.03R$ ($t = 1.12$) but almost all of it came from the
+second half ($+0.012R$ in January--April, $+1.754R$ in May--August). White's Reality Check over
+all 65 variants gives $p = 0.169$ for the best of them. The exploration therefore found nothing
+that is distinguishable from the luck expected after 65 tries.
+
+\subsection{Experiment 8: Walk-Forward Optimization}
+\label{sec:exp-opt}
+
+\paragraph{Purpose and design.} Experiment~6 asked whether a good parameter setting exists in
+hindsight. A trader cannot use hindsight: they would optimize on the past and trade the result in
+the future. This experiment does exactly that, month by month from April to August, and compares a
+Bayesian sampler (TPE) with plain random search on the same budget (RQ4).
+
+\paragraph{Results.} Figure~\ref{fig:walkforward} shows each test month. Over the
+five unseen months, the TPE winners traded 92 times with a mean of $-0.040R$ ($t = -0.22$, profit
+factor 0.99), random search traded 86 times with $+0.188R$ ($t = 0.93$, profit factor 1.29) and
+the baseline traded 181 times with $-0.261R$ ($t = -2.34$). Searching took the strategy from a
+clear loser to roughly break-even, but neither search's 95\% confidence interval for the mean daily
+R excludes zero (TPE $[-0.26, 0.22]$, random $[-0.07, 0.39]$), and the month-to-month swings are
+larger than the difference between the samplers. Bayesian search did not beat random search.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.8\textwidth]{walkforward.pdf}
+\caption{Walk-forward parameter search: mean R per trade in each test month for the baseline
+parameters and for the winners of 40-trial TPE and random searches on the earlier months.}
+\label{fig:walkforward}
+\end{figure}
+
+\subsection{Experiment 9: Meta-Labeling}
 \label{sec:exp-ml}
 
-Table~\ref{tab:ml} summarizes the three models on the out-of-fold period (February 12 -- August
+\paragraph{Purpose and design.} Instead of choosing rules, this experiment lets a model choose
+signals. A relaxed version of the strategy generates thousands of signals, and three classifiers
+learn, walk-forward, which of them are likely to make money after costs
+(Figure~\ref{fig:metalabel}). It asks whether price and volume features carry any information
+about which setups work (RQ3).
+
+\paragraph{Results.} Table~\ref{tab:ml} summarizes the three models on the out-of-fold period (February 12 -- August
 31). All three are barely better than chance at ranking signals: the mean fold AUC is 0.515 for
 logistic regression, 0.533 for XGBoost and 0.531 for the random forest. Yet taking only the top
 20\% of signals improves the mean R considerably, and for the random forest the improvement is
@@ -343,50 +486,23 @@ consistent with the low overall AUC. The model mostly learns to avoid the worst 
 than to find good ones: the mean R by score decile (Figure~\ref{fig:deciles}) is negative in every
 decile.
 
-\section{Experiment 7: Parameter Optimization (RQ4)}
-\label{sec:exp-opt}
-
-\paragraph{Walk-forward comparison.} Figure~\ref{fig:walkforward} shows each test month. Over the
-five unseen months, the TPE winners traded 92 times with a mean of $-0.040R$ ($t = -0.22$, profit
-factor 0.99), random search traded 86 times with $+0.188R$ ($t = 0.93$, profit factor 1.29) and
-the base strategy traded 181 times with $-0.261R$ ($t = -2.34$). Searching took the strategy from a
-clear loser to roughly break-even, but neither search's 95\% confidence interval for the mean daily
-R excludes zero (TPE $[-0.26, 0.22]$, random $[-0.07, 0.39]$), and the month-to-month swings are
-larger than the difference between the samplers. Bayesian search did not beat random search.
-
 \begin{figure}[ht]
 \centering
-\includegraphics[width=0.8\textwidth]{walkforward.pdf}
-\caption{Walk-forward parameter search: mean R per trade in each test month for the midterm
-parameters and for the winners of 40-trial TPE and random searches on the earlier months.}
-\label{fig:walkforward}
+\includegraphics[width=0.8\textwidth]{ml_deciles.pdf}
+\caption{Mean R per signal by random-forest score decile, on DEV out of fold and on the lockbox.
+Every decile loses money; the model separates bad signals from very bad ones.}
+\label{fig:deciles}
 \end{figure}
 
-\paragraph{Final search and the Reality Check.} The final 120-trial search on all of DEV found a
-configuration with 39 trades, a 51.3\% win rate, $+0.762R$ per trade, a profit factor of 2.38 and
-a return of $+32.6\%$ ($t = 2.61$). It restricts signals to before 11:30, requires a stop at least
-2.2\% below the entry and a larger prior move (8.1\%), and holds above the 9 EMA for 9 bars. Taken
-alone, its daily returns look significant ($p = 0.009$). White's Reality Check over all 120 trials
-gives $p = 0.196$: a best-of-120 result this good is not unusual when none of the configurations
-has an edge. Its lockbox result (Section~\ref{sec:exp-lockbox}) confirms this.
-
-\section{Experiment 8: The Exploration Ledger}
-\label{sec:exp-explore}
-
-The ledger holds 65 variants in six families: 18 alternative setups, 13 fixes to the base strategy,
-12 market-regime filters, 10 neighbours of an opening-range breakout, 7 exit rules and 5 universe
-restrictions. On all of DEV, 42 of them had a positive mean R, but only 9 were positive in both
-halves, and only one met the full promotion rule: the fixed base strategy limited to 04:00--13:30,
-exiting on a close below VWAP, traded only when the number of recent gappers is above its running
-median (``hot market''). Its DEV mean was $+1.03R$ ($t = 1.12$) but almost all of it came from the
-second half ($+0.012R$ in January--April, $+1.754R$ in May--August). White's Reality Check over
-all 65 variants gives $p = 0.169$ for the best of them. The exploration therefore found nothing
-that is distinguishable from the luck expected after 65 tries.
-
-\section{Experiment 9: The Lockbox (RQ1, RQ5)}
+\section{Experiment 10: The Lockbox}
 \label{sec:exp-lockbox}
 
-Table~\ref{tab:lockbox} and Figure~\ref{fig:lockbox} report every frozen strategy on
+\paragraph{Purpose and design.} Every experiment so far chose something by looking at
+development data. The lockbox is the one period that played no part in any choice. Every candidate
+from the three stages was frozen before it was opened, and each is evaluated on it exactly once
+(RQ1, RQ5).
+
+\paragraph{Results.} Table~\ref{tab:lockbox} and Figure~\ref{fig:lockbox} report every frozen strategy on
 September 1 -- November 12, 2026. Over the same period SPY returned $-1.3\%$; because these
 strategies are in the market less than 7\% of the time, an exposure-matched SPY position would
 have returned about 0\%, so the relevant benchmark is zero.
@@ -398,9 +514,9 @@ have returned about 0\%, so the relevant benchmark is zero.
 \toprule
 Strategy & Trades & Win \% & Mean R & PF & Return & Daily R, 95\% CI \\
 \midrule
-Base, no costs & 62 & 38.7 & $+0.161$ & 1.07 & $+2.2\%$ & $[-0.12,\ 0.48]$ \\
-Base, with costs & 62 & 35.5 & $-0.131$ & 0.84 & $-5.5\%$ & $[-0.59,\ 0.24]$ \\
-Optimized (TPE on DEV) & 12 & 16.7 & $-0.482$ & 0.45 & $-5.7\%$ & $[-0.36,\ 0.11]$ \\
+Baseline, no costs & 62 & 38.7 & $+0.161$ & 1.07 & $+2.2\%$ & $[-0.12,\ 0.48]$ \\
+Baseline, with costs & 62 & 35.5 & $-0.131$ & 0.84 & $-5.5\%$ & $[-0.59,\ 0.24]$ \\
+Best interpretation (Exp.\ 6) & 12 & 16.7 & $-0.482$ & 0.45 & $-5.7\%$ & $[-0.36,\ 0.11]$ \\
 Candidate 1: fixes only & 32 & 40.6 & $+0.086$ & 1.06 & $+1.1\%$ & $[-0.23,\ 0.33]$ \\
 Candidate 2: promoted variant & 8 & 12.5 & $-0.524$ & 0.45 & $-3.9\%$ & $[-0.23,\ 0.05]$ \\
 Candidate 3: opening-range breakout & 11 & 36.4 & $+0.100$ & 1.15 & $+1.0\%$ & $[-0.14,\ 0.22]$ \\
@@ -421,16 +537,16 @@ include costs. PF is the profit factor; the confidence interval is for the mean 
 \centering
 \includegraphics[width=\textwidth]{lockbox_equity.pdf}
 \caption{Lockbox equity curves. (a) The primary strategy with and without the meta-labeling
-filter. (b) The base strategy with and without costs, the optimized strategy and SPY.}
+filter. (b) The baseline with and without costs, the best interpretation and SPY.}
 \label{fig:lockbox}
 \end{figure}
 
 Five results stand out.
 
 \begin{enumerate}
-  \item \textbf{Costs decide the sign.} The base strategy's gross result was slightly positive and
+  \item \textbf{Costs decide the sign.} The baseline's gross result was slightly positive and
         its net result negative. Neither is distinguishable from zero.
-  \item \textbf{The optimized strategy collapsed.} The configuration that made $+0.762R$ per trade on
+  \item \textbf{The best interpretation collapsed.} The configuration that made $+0.762R$ per trade on
         DEV took only 12 trades on the lockbox and lost $-0.482R$ per trade, as the Reality Check
         predicted.
   \item \textbf{The ML filter helped but did not make money.} On the 992 lockbox signals (29.9\%
@@ -444,19 +560,12 @@ Five results stand out.
         $+1.1\%$ and $+1.0\%$, on 32 and 11 trades. Without their three best trades, both lose
         money ($-\$465$ and $-\$491$), and their confidence intervals comfortably include zero.
         The one variant that passed the promotion rule lost money.
-  \item \textbf{The rankings did not carry over.} The best DEV configurations (optimized and
-        promoted) had the two worst results per trade on the lockbox, repeating the pattern of Experiment~2.
+  \item \textbf{The rankings did not carry over.} The best DEV configurations (the best
+        interpretation and the promoted variant) had the two worst results per trade on the lockbox, repeating the pattern of Experiment~2.
 \end{enumerate}
 
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.8\textwidth]{ml_deciles.pdf}
-\caption{Mean R per signal by random-forest score decile, on DEV out of fold and on the lockbox.
-Every decile loses money; the model separates bad signals from very bad ones.}
-\label{fig:deciles}
-\end{figure}
 
-\paragraph{How large an edge could have been detected?} The base strategy's 62 lockbox trades
+\paragraph{How large an edge could have been detected?} The baseline's 62 lockbox trades
 had a mean of $-0.131R$ with $t = -0.71$, which implies a standard deviation of about $1.45R$ per
 trade. Detecting a true edge of $+0.2R$ per trade at $t \approx 2$ would need about
 $(2 \times 1.45 / 0.2)^2 \approx 210$ trades, more than three times as many as the lockbox
@@ -466,15 +575,18 @@ is the accurate description.
 \section{Summary of Findings}
 
 \begin{enumerate}
-  \item A strategy described in a few sentences leaves many implementation choices open, and these
-        choices change its behaviour drastically (Table~\ref{tab:funnel}).
-  \item After realistic costs, the momentum pullback strategy loses money on development data
-        ($-0.32R$ per trade, $t = -3.5$) and shows no detectable edge on the lockbox. Costs of about
-        $0.3R$ per trade exceed any gross edge measured.
-  \item A machine-learning filter of the strategy's signals reliably avoids the worst signals
-        ($p = 0.013$ on DEV, $p = 0.064$ on the lockbox) but does not make the strategy profitable.
-  \item Parameter search and open-ended exploration both produce configurations that look
-        profitable on development data. None survives White's Reality Check, and the best of them
-        had the worst results per trade on the lockbox.
+  \item \textbf{Stage 1.} A strategy described in a few sentences leaves many implementation
+        choices open, and these choices change its behaviour drastically (Table~\ref{tab:funnel}).
+        In its most plausible form and after realistic costs, the momentum pullback strategy loses
+        money on development data ($-0.32R$ per trade, $t = -3.5$). Costs of about $0.3R$ per trade
+        exceed any gross edge measured.
+  \item \textbf{Stage 2.} Most thresholds in the rules barely matter. The best of 120 faithful
+        readings of the rules looks profitable on development data but fails White's Reality Check
+        ($p = 0.20$) and loses money on the lockbox.
+  \item \textbf{Stage 3.} Relaxing the rules and walk-forward optimization both produce
+        configurations that look profitable in development; none survives the Reality Check or the
+        lockbox. A machine-learning filter of the strategy's signals reliably avoids the worst
+        signals ($p = 0.013$ on DEV, $p = 0.064$ on the lockbox) but does not make the strategy
+        profitable.
   \item Every configuration that made money in any period owed its profit to two or three trades.
 \end{enumerate}

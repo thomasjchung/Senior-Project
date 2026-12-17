@@ -16,6 +16,35 @@ in backtests, such as using information that was not yet available at the time o
 \cite{bailey2014pseudo}. A strategy that seems to work can owe its success entirely to these
 effects.
 
+\section{Approach}
+
+The project proceeds in three stages, each building on the last (Figure~\ref{fig:stages}).
+
+\begin{enumerate}[label=\textbf{Stage \arabic*.}, leftmargin=*]
+  \item \textbf{Build an open platform and test the strategy as described.} I built
+        \emph{Signal or Noise}, a web application in which a user can write a technical trading
+        strategy down as precise rules and backtest it on historical data. It gives me the tool
+        I need for the rest of the project, and I intend to release it as open source so that
+        others can test a strategy themselves before paying for a course or a subscription,
+        or before risking their own money on it. I then used it to test strategies taken from
+        academic papers and from practitioners, chief among them Ross Cameron's small-cap
+        momentum pullback, implemented in the way I believe he most plausibly means it. That
+        strategy does not make money.
+  \item \textbf{Test other readings of the same rules.} Cameron's rules are stated in words
+        (``a shallow pullback'', ``no topping tails''), and the words leave the exact thresholds
+        open. Before concluding that the strategy fails, I tested 120 alternative readings that
+        keep every one of his rules but vary what each could mean numerically, to see whether
+        some faithful interpretation works.
+  \item \textbf{Relax the rules, optimize and apply machine learning.} Finally I set aside
+        the requirement to stay faithful to Cameron's rules and asked whether \emph{any}
+        strategy can be found in this setting: by relaxing and replacing rules, by systematic
+        parameter optimization evaluated walk-forward, and by a meta-labeling model that
+        learns which signals to take.
+\end{enumerate}
+
+Every candidate from the three stages was then frozen and evaluated once on a final held-out
+period, the \emph{lockbox}.
+
 \section{Research Questions}
 
 This project, as set out in the proposal, investigates the following questions:
@@ -76,7 +105,7 @@ that survives held-out data and a correction for the number of variants tried.
 Chapter~\ref{ch:background} introduces the market-data, trading and statistical concepts needed to
 follow the rest of the report. Chapter~\ref{ch:methodology} describes the design and
 implementation of the platform and of the machine-learning pipeline. Chapter~\ref{ch:results}
-presents validation of the platform and the results of every experiment, ending with the lockbox
-evaluation. Chapter~\ref{ch:relatedwork} reviews related literature, Chapter~\ref{ch:conclusion}
+gives an overview of the experiments, validates the platform and presents the results stage by
+stage, ending with the lockbox evaluation. Chapter~\ref{ch:relatedwork} reviews related literature, Chapter~\ref{ch:conclusion}
 answers the research questions and discusses limitations, and Chapter~\ref{ch:futurework} lists
 possible extensions.

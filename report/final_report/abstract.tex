@@ -13,13 +13,16 @@ backtesting them with standardized metrics. Its point-in-time universe backteste
 strategy on whichever stocks met a set of screening criteria at each moment, using only
 information available at that moment and correcting for stock splits.
 
-The case study is a popular small-cap ``momentum pullback'' strategy. After adding realistic
-costs and risk-based sizing, I used January--August 2026 for development and kept
+I intend to release it as open source, so that anyone can test a strategy before paying for it
+or trading it. The case study is Ross Cameron's popular small-cap ``momentum pullback''
+strategy, studied in three stages: in the form he most plausibly means, across 120 other readings
+that keep all of his rules, and with the rules relaxed, optimized and filtered by machine learning.
+With realistic costs and risk-based sizing, I used January--August 2026 for development and kept
 September~1--November~12, 2026 as a lockbox examined once. On development data the strategy
-lost $-0.32R$ per trade over 263 trades. A meta-labeling random forest, Bayesian and random
-parameter search, and a 65-variant exploration ledger each found configurations that looked
-profitable in development, but none survived corrections for multiple testing (White's Reality
-Check $p = 0.20$ and $0.17$). On the lockbox, costs turned a slightly positive gross result
+lost $-0.32R$ per trade over 263 trades. The best of the 120 interpretations, a 65-variant
+exploration ledger of relaxed rules, walk-forward parameter search and a meta-labeling random
+forest each found configurations that looked profitable in development, but none survived
+corrections for multiple testing (White's Reality Check $p = 0.20$ and $0.17$). On the lockbox, costs turned a slightly positive gross result
 ($+0.16R$ per trade) into a loss ($-0.13R$). The machine-learning filter roughly halved the loss
 of the signals it was given ($-0.17R$ versus $-0.37R$ unfiltered) but remained negative
 ($-4.5\%$ over 61 trades), and it beat random selections of the same size only at $p = 0.064$.

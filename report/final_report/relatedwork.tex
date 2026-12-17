@@ -44,7 +44,7 @@ project, random search is a strong baseline that is more efficient than grid sea
 high-dimensional spaces \cite{bergstra2012random}, and frameworks such as Optuna
 \cite{akiba2019optuna} provide Bayesian optimization with early stopping. The lesson of the
 data-snooping literature is that the optimization itself must be validated, for example with
-walk-forward evaluation and a held-out period, which is how Experiment~7 is designed. Its result,
+walk-forward evaluation and a held-out period, which is how Experiment~8 is designed. Its result,
 that Bayesian search did no better than random search out of sample, is consistent with Macedo's
 observation that tuned systems often fail to hold up.
 
@@ -61,7 +61,7 @@ the test period to prevent leakage. Meta-labeling matches the proposal's first m
 question (RQ3) closely: rather than predicting prices, the model decides which of a strategy's
 signals to take. Gradient-boosted trees \cite{chen2016xgboost} are a natural model for the tabular
 features involved. In this project the meta-labeling model improved on random selection of signals
-but did not make the strategy profitable after costs (Experiment~6 and Section~\ref{sec:exp-lockbox}).
+but did not make the strategy profitable after costs (Experiment~9 and Section~\ref{sec:exp-lockbox}).
 
 \section{Retail Day Trading}
 
